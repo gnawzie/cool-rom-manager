@@ -1,0 +1,16 @@
+[package]
+name = "crm-cli"
+description = "crm command-line frontend (reference frontend; the planned TUI calls the same registry)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "crm"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+clap = { workspace = true }
+crm-core = { workspace = true }
+crm-dat = { workspace = true }

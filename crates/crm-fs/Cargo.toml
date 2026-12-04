@@ -1,0 +1,9 @@
+[package]
+name = "crm-fs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+crm-core = { workspace = true }
+thiserror = { workspace = true }

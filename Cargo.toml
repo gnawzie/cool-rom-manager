@@ -1,0 +1,38 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.83"
+# License undecided — see docs/06-design-review.md §15 open question 7.
+# It matters: unrar/7z and DAT redistribution constrain what we can vendor.
+
+[workspace.dependencies]
+crm-core = { path = "crates/crm-core", version = "0.0.0" }
+crm-dat = { path = "crates/crm-dat", version = "0.0.0" }
+crm-hash = { path = "crates/crm-hash", version = "0.0.0" }
+crm-identify = { path = "crates/crm-identify", version = "0.0.0" }
+crm-archive = { path = "crates/crm-archive", version = "0.0.0" }
+crm-fs = { path = "crates/crm-fs", version = "0.0.0" }
+crm-store = { path = "crates/crm-store", version = "0.0.0" }
+crm-tools = { path = "crates/crm-tools", version = "0.0.0" }
+crm-providers = { path = "crates/crm-providers", version = "0.0.0" }
+
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crc32fast = "1"
+md-5 = "0.10"
+quick-xml = "0.37"
+serde = { version = "1", features = ["derive"] }
+sha1 = "0.10"
+tempfile = "3"
+thiserror = "2"
+toml = "0.8"
+tracing = "0.1"
+
+[profile.release]
+# Long runs over large collections: keep it simple until profiling says otherwise.
+lto = "thin"
+codegen-units = 4

@@ -1,0 +1,13 @@
+[package]
+name = "crm-core"
+description = "crm domain model: canonical DAT types, verdicts, config, planning. Pure logic — no I/O, no async."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+toml = { workspace = true }

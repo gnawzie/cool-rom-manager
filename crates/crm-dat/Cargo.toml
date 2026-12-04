@@ -1,0 +1,15 @@
+[package]
+name = "crm-dat"
+description = "DAT loaders: Logiqx XML and CLRMamePro text into the canonical crm-core model."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+crm-core = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+toml = { workspace = true }

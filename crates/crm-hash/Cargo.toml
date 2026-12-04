@@ -1,0 +1,17 @@
+[package]
+name = "crm-hash"
+description = "Streaming CRC32/SHA-1/MD5 hashing for scan and verify."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+crm-core = { workspace = true }
+crc32fast = { workspace = true }
+md-5 = { workspace = true }
+sha1 = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
