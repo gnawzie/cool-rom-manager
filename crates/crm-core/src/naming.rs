@@ -36,14 +36,21 @@ impl Devstatus {
     }
 }
 
-/// Region field. No-Intro writes full names (`(USA, Europe)`); Redump/TOSEC
-/// use their own spellings; the mapping table per group normalizes here.
+/// Region field. No-Intro writes full names (`(USA, Europe)`); Redump uses its
+/// own spellings (`(UK)`, `(Poland)`, `(Rerelease)`); GoodTools uses single
+/// letters (`(U)`, `(J)`). The per-group mapping tables normalize all of them
+/// onto this enum; anything unrecognized becomes `Other`, never dropped.
+///
+/// Variant set is grounded in the corpora in `poc/dats/`: the Redump PC DAT
+/// alone has 4,365 `(Poland)` and 3,426 `(Russia)` entries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Region {
     Usa,
     Japan,
     Europe,
     World,
+    /// Redump `(UK)` — kept distinct from `Europe` because region filters care.
+    Uk,
     Australia,
     Canada,
     Asia,
@@ -56,6 +63,10 @@ pub enum Region {
     France,
     Spain,
     Italy,
+    Poland,
+    Russia,
+    Portugal,
+    Brazil,
     /// Region token we have no mapping for; kept verbatim so nothing is lost.
     Other(String),
 }
@@ -79,6 +90,11 @@ impl Region {
             Region::France => "France",
             Region::Spain => "Spain",
             Region::Italy => "Italy",
+            Region::Uk => "UK",
+            Region::Poland => "Poland",
+            Region::Russia => "Russia",
+            Region::Portugal => "Portugal",
+            Region::Brazil => "Brazil",
             Region::Other(s) => s,
         }
     }
@@ -90,17 +106,25 @@ impl Region {
 pub struct Lang(String);
 
 impl Lang {
-    /// Accepts a 2-letter code (case-insensitive) or a known 3-letter code.
-    /// Anything else is rejected rather than mangled: a wrong language code
-    /// would silently corrupt export filters.
+    /// ISO-639-1 codes actually used by the DAT groups we parse.
+    ///
+    /// A closed list on purpose: `(CD)`, `(UK)` and similar 2-letter tokens are
+    /// region/marker fields, not languages, and accepting "any two letters" as
+    /// a language would misfile them and corrupt export filters.
+    pub const CODES: &'static [&'static str] = &[
+        "en", "fr", "de", "es", "it", "ja", "ko", "zh", "ru", "pl", "pt", "sv", "fi", "no",
+        "da", "nl", "el", "tr", "cs", "hu", "ro", "bg", "hr", "sr", "sl", "sk", "lt", "lv",
+        "et", "vi", "th", "id", "ms", "he", "ar", "hi",
+    ];
+
+    /// Accepts a known 2-letter code, or a 3-letter bibliographic form of one
+    /// (`eng`, `jpn`, …). Anything else is rejected rather than mangled: a wrong
+    /// language code would silently corrupt export filters.
     pub fn parse(s: &str) -> Option<Lang> {
-        let s = s.trim();
-        let known3 = ["eng", "jpn", "deu", "fra", "spa", "ita", "nld", "swe"];
-        if s.len() == 2 || known3.contains(&s.to_ascii_lowercase().as_str()) {
-            Some(Lang(s.to_ascii_lowercase()))
-        } else {
-            None
-        }
+        let s = s.trim().to_ascii_lowercase();
+        let ok = Lang::CODES.contains(&s.as_str())
+            || matches!(s.as_str(), "eng" | "jpn" | "deu" | "fra" | "spa" | "ita" | "nld" | "swe");
+        ok.then_some(Lang(s))
     }
 
     pub fn as_str(&self) -> &str {

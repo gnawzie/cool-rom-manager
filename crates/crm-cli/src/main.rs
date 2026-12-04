@@ -58,6 +58,9 @@ enum DatCommand {
         /// and tiering behaviour.
         #[arg(long, default_value = "custom")]
         group: String,
+        /// How many releases to show with their parsed name fields.
+        #[arg(long, default_value_t = 3)]
+        examples: usize,
     },
 }
 
@@ -75,8 +78,8 @@ fn main() -> std::process::ExitCode {
 
 fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
-        Command::Dat { command: DatCommand::Info { file, group } } => {
-            commands::dat_info(&file, &group)
+        Command::Dat { command: DatCommand::Info { file, group, examples } } => {
+            commands::dat_info(&file, &group, examples)
         }
         not_yet => {
             let name = match not_yet {

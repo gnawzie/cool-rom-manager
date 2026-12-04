@@ -5,10 +5,12 @@ use std::path::Path;
 use crm_core::dat::{DatGroup, HashIndex};
 
 /// `crm dat info`: parse a DAT and report what the matching stage would see.
-pub fn dat_info(path: &Path, group: &str) -> anyhow::Result<()> {
+pub fn dat_info(path: &Path, group: &str, examples: usize) -> anyhow::Result<()> {
     let file = std::fs::File::open(path)
         .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
-    let dat = crm_dat::load(file, group_of(group))?;
+    let mut dat = crm_dat::load(file, group_of(group))?;
+    // Annotation is a separate, repeatable pass over the parsed DAT.
+    crm_dat::annotate(&mut dat);
 
     let idx = HashIndex::build(&dat);
     let indexed = dat.releases.len().saturating_sub(idx.unindexed_releases().count());
@@ -36,10 +38,27 @@ pub fn dat_info(path: &Path, group: &str) -> anyhow::Result<()> {
     println!("  parent links {clones}");
     println!("  multi-file   {multifile}");
 
-    // A few examples so a human can eyeball that the parse is sane.
-    for r in dat.releases.iter().take(3) {
+    // Name-parse coverage: how much of the DAT the naming pass understood.
+    let titled = dat.releases.iter().filter(|r| r.parsed.as_ref().is_some_and(|p| !p.title.is_empty())).count();
+    let regional = dat.releases.iter().filter(|r| r.parsed.as_ref().is_some_and(|p| !p.regions.is_empty())).count();
+    let bad = dat.releases.iter().filter(|r| r.parsed.as_ref().is_some_and(|p| p.bad_dump)).count();
+    println!("  named        {titled} (titles parsed)");
+    println!("  with region  {regional}");
+    if bad > 0 {
+        println!("  bad dumps    {bad}");
+    }
+
+    // A few examples so a human can eyeball that both the parse and the name
+    // interpretation are sane.
+    for r in dat.releases.iter().take(examples) {
         let names: Vec<&str> = r.components.iter().map(|c| c.name.as_str()).collect();
         println!("    - {} [{}]", r.name, names.join(", "));
+        if let Some(p) = &r.parsed {
+            println!("        title={:?} regions={:?} devstatus={:?} disc={:?} bad={} bios={}", p.title, p.regions, p.devstatus, p.disc, p.bad_dump, p.bios);
+            if !p.additional.is_empty() {
+                println!("        kept as-is: {:?}", p.additional);
+            }
+        }
     }
     Ok(())
 }

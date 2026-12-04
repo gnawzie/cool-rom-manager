@@ -40,7 +40,7 @@ that are not distributed with the repo. Point it at a local copy with
 | Crate | Purpose | State |
 |---|---|---|
 | `crm-core` | domain model: canonical DAT types, `ParsedName`, verdicts, config, planning | implemented (model + hash index + config validation) |
-| `crm-dat` | DAT loaders: Logiqx XML + CLRMamePro text → canonical model | implemented, tested against real DATs |
+| `crm-dat` | DAT loaders (Logiqx XML, CLRMamePro text) + name-convention parsers | implemented, tested against real DATs |
 | `crm-hash` | streaming CRC32/SHA-1/MD5 | implemented |
 | `crm-identify` | format sniffing, multi-file set grouping, header-aware hashing | stub |
 | `crm-archive` | zip/7z read-write, zip-slip-safe | stub |
@@ -65,6 +65,14 @@ PoC's documented counts:
 | OpenSNES v3.27 | Logiqx XML | 24,486 | matches the PoC exactly |
 | Redump "IBM - PC compatible" | Logiqx XML | 62,582 | 51,171 multi-file disc sets, cue+track roles |
 
+Name parsing (`crm dat info --examples N`, `crm_dat::annotate`) covers the
+No-Intro, Redump and GoodTools conventions. Over all 92k names in that corpus:
+every name yields a title, no region field is left unmapped, and the only
+`additional` fields are deliberate records — a losing second devstatus
+(`(Aftermarket) (Unl)`), a numbered one (`(Beta 2)`), or prose we refuse to
+guess. Near-misses are matched on purpose *not*: `Protonic Energy`, `Demon
+Table`, `Unlimited Lives` and `Protoman` stay out of the Proto/Demo buckets.
+
 Two design bugs were found *by* those real files and are now fixed with
 regression tests:
 
@@ -76,7 +84,7 @@ regression tests:
 
 ## Next steps (docs/02 §Milestones)
 
-1. Naming parsers → `ParsedName` (No-Intro, Redump, GoodTools legacy forms).
+1. ~~Naming parsers → `ParsedName`~~ done (TOSEC still uses the lenient parser).
 2. Discover/Identify over plain files: `crm scan`, `crm report` (have/missing).
 3. Executor + journal + quarantine: `crm import` for loose files.
 4. Archives (zip/7z), nested sets, strict source-DAT assignment.

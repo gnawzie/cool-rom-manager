@@ -20,10 +20,12 @@
 pub mod cmpro;
 pub mod fields;
 pub mod logiqx;
+pub mod naming;
 pub mod sniff;
 
 pub use cmpro::parse_cmpro;
 pub use logiqx::parse_logiqx;
+pub use naming::{annotate, parse as parse_name};
 
 use crm_core::Result;
 
