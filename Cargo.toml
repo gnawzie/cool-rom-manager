@@ -25,6 +25,7 @@ clap = { version = "4", features = ["derive"] }
 crc32fast = "1"
 md-5 = "0.10"
 quick-xml = "0.37"
+rayon = "1"
 serde = { version = "1", features = ["derive"] }
 sha1 = "0.10"
 tempfile = "3"

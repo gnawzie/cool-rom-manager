@@ -208,9 +208,9 @@ pub(crate) fn has_trailing_number(text: &str) -> bool {
 pub(crate) fn is_date(text: &str) -> bool {
     let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
     let separators = text.len() - digits.len();
-    (digits.len() == 4 && separators == 0)
-        || (digits.len() == 8 && separators == 0)
-        || (digits.len() == 8 && separators == 2)
+    // Exactly these shapes: `(2011)`, `(20110603)`, `(2011-06-03)`. A 4-digit
+    // token with separators (`(20-11)`) is *not* a date.
+    matches!((digits.len(), separators), (4, 0) | (8, 0) | (8, 2))
 }
 
 /// Find a devstatus mentioned anywhere in a parenthesized field.

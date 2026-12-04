@@ -11,6 +11,7 @@
 //! * [`naming`] — parsed release names (`ParsedName`); filters operate on these,
 //!   never on raw strings, so they work across DAT groups.
 //! * [`verdict`] — what matching concluded about a candidate.
+//! * [`matching`] — hashes → verdicts, including the two-tier DAT rule.
 //! * [`config`] — the TOML configuration model (deserialized by the CLI,
 //!   interpreted by the store/planning layers).
 //! * [`error`] — one error type per crate; edges convert with `anyhow`.
@@ -18,6 +19,7 @@
 pub mod config;
 pub mod dat;
 pub mod error;
+pub mod matching;
 pub mod naming;
 pub mod verdict;
 

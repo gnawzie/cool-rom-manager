@@ -1,9 +1,15 @@
 [package]
 name = "crm-identify"
+description = "Identify stage: format sniffing and size/hash computation for discovered files."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 crm-core = { workspace = true }
-thiserror = { workspace = true }
+crm-fs = { workspace = true }
+crm-hash = { workspace = true }
+rayon = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

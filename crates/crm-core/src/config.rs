@@ -55,20 +55,16 @@ impl Default for General {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Copy by default — decided 2026-12-01 (docs/06 §15.1): a move is an explicit
+/// per-source opt-in, never the default.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceMode {
     /// Copy into the library; sources stay intact until the user sweeps them.
+    #[default]
     Copy,
     /// Copy + verify + quarantine the original (never a best-effort rename).
     Move,
-}
-
-impl Default for SourceMode {
-    fn default() -> Self {
-        // Decided 2026-12-01 (docs/06 §15.1): copy by default.
-        SourceMode::Copy
-    }
 }
 
 /// One dirty directory to scan, optionally pinned to a system.
@@ -87,7 +83,7 @@ pub struct Source {
 }
 
 /// Per-system DAT tiering and storage policy.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SystemConfig {
     /// Primary (modern) DAT group: `nointro` or `redump` in practice.
@@ -111,20 +107,6 @@ pub struct SystemConfig {
     /// Display name for reports/TUI; freezes the user's choice.
     #[serde(default)]
     pub display_name: Option<String>,
-}
-
-impl Default for SystemConfig {
-    fn default() -> Self {
-        SystemConfig {
-            primary: None,
-            legacy: None,
-            merge: false,
-            canonical_format: None,
-            convert_to: None,
-            directory: None,
-            display_name: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -220,8 +202,7 @@ impl Config {
             if let Some(legacy) = &sys.legacy {
                 if sys.primary.is_none() {
                     return Err(Error::Config {
-                        reason: format!("systems.{id} has a legacy tier but no primary DAT")
-                            .into(),
+                        reason: format!("systems.{id} has a legacy tier but no primary DAT"),
                     });
                 }
                 if !legacy.enabled {

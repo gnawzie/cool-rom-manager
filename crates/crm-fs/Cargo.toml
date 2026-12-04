@@ -1,9 +1,12 @@
 [package]
 name = "crm-fs"
+description = "Filesystem layer: policy-free discovery now; journaled executor, quarantine and scratch later."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
 crm-core = { workspace = true }
-thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

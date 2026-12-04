@@ -128,7 +128,7 @@ impl Parser {
 
     /// Consume `key value` pairs and nested `rom ( … )` blocks up to the matching
     /// `)` (nesting-aware, so `rom` blocks inside a game work).
-    fn parse_block_body(&mut self) -> Result<(Vec<(String, String)>, Vec<PendingRom>), Error> {
+    fn parse_block_body(&mut self) -> Result<BlockBody, Error> {
         let mut fields = Vec::new();
         let mut roms = Vec::new();
         loop {
@@ -178,6 +178,9 @@ impl Parser {
         }
     }
 }
+
+/// (fields, nested `rom` blocks) found inside one `game ( … )` / `rom ( … )`.
+type BlockBody = (Vec<(String, String)>, Vec<PendingRom>);
 
 struct PendingRom {
     fields: HashMap<String, String>,

@@ -30,9 +30,36 @@ enum Command {
         #[command(subcommand)]
         command: DatCommand,
     },
-    /// Scan a source directory and report what it matches (not implemented yet).
+    /// Scan a directory and report what matches the given DAT(s). Read-only.
     Scan {
         path: std::path::PathBuf,
+        /// Primary DAT for this system (No-Intro/Redump/…).
+        #[arg(long)]
+        dat: std::path::PathBuf,
+        /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Legacy GoodTools DAT, consulted only when the primary misses.
+        #[arg(long)]
+        legacy_dat: Option<std::path::PathBuf>,
+        /// DAT group of --legacy-dat.
+        #[arg(long, default_value = "goodtools")]
+        legacy_group: String,
+        /// List DAT releases with no match.
+        #[arg(long)]
+        missing: bool,
+        /// List files nothing matched.
+        #[arg(long)]
+        unknown: bool,
+        /// Cap on --missing/--unknown listings.
+        #[arg(long, default_value_t = 25)]
+        limit: usize,
+        /// Also write per-file results as CSV.
+        #[arg(long)]
+        csv: Option<std::path::PathBuf>,
+        /// Files to hash concurrently.
+        #[arg(long)]
+        jobs: Option<usize>,
     },
     /// Import a source into the library (not implemented yet).
     Import {
@@ -76,11 +103,35 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+fn default_jobs() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+}
+
 fn run(cli: Cli) -> anyhow::Result<()> {
     match cli.command {
         Command::Dat { command: DatCommand::Info { file, group, examples } } => {
             commands::dat_info(&file, &group, examples)
         }
+        Command::Scan {
+            path,
+            dat,
+            group,
+            legacy_dat,
+            legacy_group,
+            missing,
+            unknown,
+            limit,
+            csv,
+            jobs,
+        } => commands::scan(
+            &path,
+            &dat,
+            &group,
+            legacy_dat.as_deref().map(|p| (p, legacy_group.as_str())),
+            jobs.unwrap_or_else(default_jobs),
+            commands::View { list_missing: missing, list_unknown: unknown, limit },
+            csv.as_deref(),
+        ),
         not_yet => {
             let name = match not_yet {
                 Command::Scan { .. } => "crm scan",

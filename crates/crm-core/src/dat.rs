@@ -175,7 +175,7 @@ impl Release {
     /// and `HashIndex` covers every hashed component regardless. Returns `None`
     /// only for entries with no hashes at all (nodump-style).
     pub fn payload(&self) -> Option<&Component> {
-        fn first<'r>(r: &'r Release, role: ComponentRole) -> Option<&'r Component> {
+        fn first(r: &Release, role: ComponentRole) -> Option<&Component> {
             r.components
                 .iter()
                 .find(|c| c.role == role && c.is_matchable())

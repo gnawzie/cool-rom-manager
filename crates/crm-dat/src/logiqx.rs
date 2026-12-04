@@ -79,7 +79,8 @@ pub fn parse_logiqx<R: std::io::Read>(r: R, group: DatGroup) -> Result<Dat, Erro
                 // Inter-element whitespace arrives as Text events too, so only
                 // consume the target once we actually have content.
                 if text_target.is_some() {
-                    let text = String::from_utf8_lossy(t.as_ref()).trim().to_string();
+                    let text = unescaped(t.as_ref());
+                    let text = text.trim().to_string();
                     if !text.is_empty() {
                         let target = text_target.take().unwrap();
                         apply_text(&mut set, &mut current, target, text);
@@ -231,11 +232,26 @@ type AttrMap = std::collections::HashMap<String, String>;
 fn attr_map(e: &quick_xml::events::BytesStart<'_>) -> AttrMap {
     let mut out = AttrMap::new();
     for attr in e.attributes().flatten() {
+        // Attribute *keys* are never escaped, values routinely are.
         let key = String::from_utf8_lossy(attr.key.as_ref()).into_owned();
-        let value = String::from_utf8_lossy(&attr.value).into_owned();
+        let value = unescaped(&attr.value);
         out.insert(key, value);
     }
     out
+}
+
+/// Decode XML character references.
+///
+/// quick-xml deliberately hands back raw text and attribute values, so without
+/// this every `&` in a DAT becomes `&amp;`: release names, descriptions and
+/// export file names would all be wrong, and nothing would match by name.
+/// A malformed reference is *data*, not a parse failure, so it is kept verbatim.
+fn unescaped(raw: &[u8]) -> String {
+    let text = String::from_utf8_lossy(raw);
+    match quick_xml::escape::unescape(&text) {
+        Ok(decoded) => decoded.into_owned(),
+        Err(_) => text.into_owned(),
+    }
 }
 
 /// Role of one component of a release with `total` components.
@@ -259,6 +275,42 @@ fn role_from_attrs(declared_type: Option<&str>, name: &str, total: usize) -> Com
 mod tests {
     use super::*;
     use crm_core::dat::HashIndex;
+
+    #[test]
+    fn character_references_are_decoded_in_names_and_text() {
+        // quick-xml returns raw text; a DAT full of `&amp;` must not reach the
+        // naming pass or the export file names.
+        let xml = r#"<?xml version="1.0"?>
+<datafile>
+  <header>
+    <name>A &amp; B Collection &lt;2024&gt;</name>
+    <description>Simon &amp; Garfunkel &quot;Vol. 1&quot; &#8212; live</description>
+  </header>
+  <game name="Probotector II (Europe) &amp; more">
+    <description>Escaped &lt;description&gt; with a stray &amp;</description>
+    <rom name="Chip 'n' Dale &amp; Critical Advantage (USA).sfc" size="1024" crc="00000001"/>
+  </game>
+</datafile>
+"#;
+        let dat = parse_logiqx(xml.as_bytes(), DatGroup::NoIntro).unwrap();
+        assert_eq!(dat.set.name, "A & B Collection <2024>");
+        assert_eq!(dat.set.description.as_deref(), Some("Simon & Garfunkel \"Vol. 1\" \u{2014} live"));
+        assert_eq!(dat.releases[0].name, "Probotector II (Europe) & more");
+        assert_eq!(dat.releases[0].comment.as_deref(), Some("Escaped <description> with a stray &"));
+        assert_eq!(dat.releases[0].components[0].name, "Chip 'n' Dale & Critical Advantage (USA).sfc");
+    }
+
+    #[test]
+    fn a_malformed_reference_is_kept_verbatim_not_fatal() {
+        let xml = r#"<?xml version="1.0"?>
+<datafile>
+  <header><name>Broken &amp#39; entity</name></header>
+  <game name="Game (USA)"><rom name="g.sfc" size="1" crc="00000001"/></game>
+</datafile>
+"#;
+        let dat = parse_logiqx(xml.as_bytes(), DatGroup::NoIntro).unwrap();
+        assert_eq!(dat.set.name, "Broken &amp#39; entity");
+    }
 
     #[test]
     fn role_prefers_declared_type_over_extension() {

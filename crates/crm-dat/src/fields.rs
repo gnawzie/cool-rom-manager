@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(hash(""), None);
         assert_eq!(hash(&"z".repeat(40)), None);
         assert_eq!(hash(&"g".repeat(40)), None); // right width, not hex
-        assert_eq!(hash(&"deadbeef"), None); // too short for either algorithm
+        assert_eq!(hash("deadbeef"), None); // too short for either algorithm
     }
 
     #[test]

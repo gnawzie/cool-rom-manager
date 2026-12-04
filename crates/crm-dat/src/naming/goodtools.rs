@@ -86,7 +86,7 @@ pub fn parse(raw: &str) -> ParsedName {
                     // A GoodTools quality flag: always recorded verbatim, and
                     // mapped onto the canonical model only where the mapping is
                     // unambiguous.
-                    if g.text.chars().next() == Some('b') {
+                    if g.text.starts_with('b') {
                         out.bad_dump = true;
                     }
                     if let Some(status) = flag_devstatus(&g.text) {
@@ -106,7 +106,7 @@ pub fn parse(raw: &str) -> ParsedName {
                             out.devstatus = *s;
                         }
                         // "(SMW1 Hack)" says *which* hack: keep the text.
-                        if !out.special.iter().any(|v| *v == g.raw) {
+                        if !out.special.contains(&g.raw) {
                             out.special.push(g.raw.clone());
                         }
                     }

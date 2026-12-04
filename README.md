@@ -5,8 +5,8 @@ directories, identify what they are against DATs, and build/clean a verified
 library from them — without ever risking the originals.
 
 Design and research live in [`docs/`](docs/README.md); the original concept is
-[`Description.txt`](Description.txt). **Design is complete; implementation has
-just started** (scaffold below).
+[`Description.txt`](Description.txt). **Design is complete; implementation is
+in progress** (status table below).
 
 ## Repository layout
 
@@ -39,16 +39,16 @@ that are not distributed with the repo. Point it at a local copy with
 
 | Crate | Purpose | State |
 |---|---|---|
-| `crm-core` | domain model: canonical DAT types, `ParsedName`, verdicts, config, planning | implemented (model + hash index + config validation) |
+| `crm-core` | domain model: canonical DAT types, `ParsedName`, verdicts, matching, config | implemented (model + hash index + two-tier matcher + config validation) |
 | `crm-dat` | DAT loaders (Logiqx XML, CLRMamePro text) + name-convention parsers | implemented, tested against real DATs |
 | `crm-hash` | streaming CRC32/SHA-1/MD5 | implemented |
-| `crm-identify` | format sniffing, multi-file set grouping, header-aware hashing | stub |
+| `crm-identify` | format sniffing, multi-file set grouping, header-aware hashing | hashing + archive sniffing implemented |
 | `crm-archive` | zip/7z read-write, zip-slip-safe | stub |
-| `crm-fs` | journaled executor, quarantine, scratch | stub (the safety core) |
+| `crm-fs` | discovery, journaled executor, quarantine, scratch | policy-free `walk` implemented; executor is the next milestone |
 | `crm-store` | library layout, merge groups, export | stub |
 | `crm-tools` | `chdman` / `dolphin-tool` / `7z` wrappers | stub |
 | `crm-providers` | DAT fetch/update, artwork providers (network) | stub |
-| `crm-cli` | `crm` binary, reference frontend | `crm dat info` works; rest are clean stubs |
+| `crm-cli` | `crm` binary, reference frontend | `crm dat info` and `crm scan` work; rest are clean stubs |
 
 Layering rule: `crm-core` depends on nothing; frontends depend on everything
 and contain no business logic.
@@ -73,19 +73,57 @@ every name yields a title, no region field is left unmapped, and the only
 guess. Near-misses are matched on purpose *not*: `Protonic Energy`, `Demon
 Table`, `Unlimited Lives` and `Protoman` stay out of the Proto/Demo buckets.
 
-Two design bugs were found *by* those real files and are now fixed with
-regression tests:
+### Scanning a real collection
+
+`crm scan` (read-only; nothing is written, moved or deleted) over the PoC's
+GoodTools leftovers set:
+
+```sh
+crm scan test_root/unmanaged/snes \
+  --dat poc/dats/nointro-snes-pc.dat --group nointro \
+  --legacy-dat poc/dats/OpenSNES.dat --legacy-group goodtools --missing
+```
+
+5,105 files, 7.2 GB, hashed in about a second in a release build:
+
+```
+  files      5105 hashed, 0 archive(s) deferred, 0 unreadable
+    matched     0 primary, 5003 legacy-only
+    unmatched   102
+    bad dumps   804
+  releases   4110 (4110 matchable)
+    have        0
+    missing     4110
+```
+
+Zero primary matches is the *correct* answer here: `test_root/unmanaged/snes`
+is exactly the GoodTools leftovers corpus — hacks, translations, overdemps and
+demo discs that No-Intro rejects, which is why the legacy tier accounts for
+5,003 of them and the 102 unmatched files are all `(PD)` homebrew demos present
+in neither DAT. A scan of `test_source/…/2600Merge` reports 606 archives
+*deferred* in 23 ms rather than hashing gigabytes that cannot be matched until
+archive support lands.
+
+Design bugs found *by* real files, all now fixed with regression tests:
 
 * self-closing `<rom .../>` is an XML *empty* element, not a start element —
   missing it silently produced DATs with zero components;
 * filename-based role inference must not apply to single-file releases, or
   cartridge ROMs named "Stellar Track" / "Track and Field" get classified as
-  disc tracks and fall out of the hash index entirely.
+  disc tracks and fall out of the hash index entirely;
+* `ReleaseId` is an index *into one DAT*, so have/missing fed with legacy-tier
+  ids reported 949 "have" releases for a corpus with **zero** primary matches —
+  the ids of two unrelated DATs simply collided;
+* quick-xml returns attribute values and text **still escaped**, so every `&` in
+  a DAT arrived as `&amp;` — release names, parsed titles and export file names
+  were all wrong, and nothing matched by name. Fixed in the loader, with tests
+  for numeric references and for malformed ones (kept verbatim, never fatal).
 
 ## Next steps (docs/02 §Milestones)
 
 1. ~~Naming parsers → `ParsedName`~~ done (TOSEC still uses the lenient parser).
-2. Discover/Identify over plain files: `crm scan`, `crm report` (have/missing).
+2. ~~Discover/Identify over plain files: `crm scan`~~ done (have/missing report;
+   duplicate and misplaced verdicts still need library state).
 3. Executor + journal + quarantine: `crm import` for loose files.
 4. Archives (zip/7z), nested sets, strict source-DAT assignment.
 
