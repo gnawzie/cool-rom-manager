@@ -1,0 +1,43 @@
+This program is a tool for organizing and cleaning up a rom and disk image collection among other systems.
+
+It will be written in rust. It can use crates. Should be able to handle many kinds of rom and disk image formats.
+
+Goal:
+    - Clean and concise programming. Easily maintained codebase.
+    - Use rust's test features to ensure the software works as intended.
+    - Incapable of catastrophic effects, such as destroying the library, or erasing unintended data.
+
+Functionality:
+    - Can have one or more source directory (dirty) which will be scanned for roms and disk images.
+    - Roms and disk images may be in zip, 7zip, or other archives. Multiple roms can exist inside one archive.
+    - Disk images may be made up of multiple files (bin/cue, gdi+tracks, chd, rvz, iso, etc). There's a lot of variations. Program can log an error if it encounters a new one so it can be implemented later. Should be able to sort these as well.
+    - During scan, can check against dats to identify the rom. Source directory can be assigned to a dat to reduce risks of a mistake. Such as
+        Super Nintendo source dir strictly assigned to super nintendo dat.
+    - The program may also be able to convert disk images into consistent formats if desired (all converted to chd except gamecube and others that use their own formats like rvz)
+    - The program can convert gamecube games and others to rvz
+    - Treats the rom collection as a clean managed library, not a one off operation. Can perform actions on library such as exporting only USA roms to a directory for a system
+    - Exporting allows selecting a system (or all), setting a filter (Japan only, or USA only, non-prototype only, non-beta only), and exporting to a directory for emulation.
+    - Parent-clone dats supported, merging in library supported (All languages and releases for a game in one archive), exporting can grab one version from the archive
+    - Can fetch dat indexes to provide a list of downloadable dats. Download desired dats, update dats.
+    - Supports goodtools dat as legacy. The other modern dats are primary. If goodtools is enabled, will create a goodtools dir inside the roms dir where leftovers that the redump or nointro rejected can go if accepted by goodtools. Let's we have ten "Sonic Advance" roms, various languages, bad dumps, etc. nointro accepted four "Sonic Advance" games (four languages) and rejected the rest (bad dumps, prototypes). Goodtools would also have accepted those four langauges plus the prototypes. Only the prototypes go into the goodtools dir (optionally merged together if merge setting is on, applies to all roms regardless of dat). Those four roms taken by nointro won't count as missing roms for goodtools. Where there's overlap, mark as "have" for both, but name them with the modern naming found in nointro.
+    - A default storage scheme is
+        <rom collection dir>/
+            config.json (or yaml, or toml, whatever's best, this program's config
+            dats/
+                <system>/
+                    dat1.dat
+                    dat2.dat
+                    dat3.dat
+                    .dat1.dat.old (if config doesn't delete old ones when updating)
+                    .dat2.dat.old
+                    .dat3.dat.old
+            library/
+                <system>/
+                    {roms for cartridge based, images for disk based}/
+                        ...roms...
+                    artwork/ (not yet supported)
+                        ...artwork or subdirs like boxart...
+    - TUI planned, with text box for commands. Basic functionality first.
+    - Uses /tmp when needing to extract files for scanning, and for repacking, any disk heavy io here.
+    - Can scan library as well, such as if a dat is updated to recalculate missing/have, naming changes, etc
+    - TBD
