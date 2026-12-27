@@ -16,8 +16,8 @@
 
 use std::collections::HashMap;
 
-use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
 use crm_core::Error;
+use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
 
 use crate::fields;
 
@@ -54,7 +54,12 @@ fn tokenize(input: &[u8]) -> Result<Vec<Token>, Error> {
                 let mut s = String::new();
                 loop {
                     match b.get(i) {
-                        None => return Err(Error::Dat { path: None, reason: "unterminated quoted string".into() }),
+                        None => {
+                            return Err(Error::Dat {
+                                path: None,
+                                reason: "unterminated quoted string".into(),
+                            });
+                        }
                         Some('\\') => {
                             s.push(b.get(i + 1).copied().unwrap_or('\\'));
                             i += 2;
@@ -73,7 +78,12 @@ fn tokenize(input: &[u8]) -> Result<Vec<Token>, Error> {
             }
             _ => {
                 let start = i;
-                while i < b.len() && !b[i].is_whitespace() && b[i] != '(' && b[i] != ')' && b[i] != '"' {
+                while i < b.len()
+                    && !b[i].is_whitespace()
+                    && b[i] != '('
+                    && b[i] != ')'
+                    && b[i] != '"'
+                {
                     i += 1;
                 }
                 out.push(Token::Word(b[start..i].iter().collect()));
@@ -98,7 +108,10 @@ impl Parser {
     }
 
     /// Parse blocks until EOF or a stray `)`.
-    fn parse_blocks(&mut self, mut on_block: impl FnMut(String, Vec<(String, String)>, Vec<PendingRom>) -> Result<(), Error>) -> Result<(), Error> {
+    fn parse_blocks(
+        &mut self,
+        mut on_block: impl FnMut(String, Vec<(String, String)>, Vec<PendingRom>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         while !self.done() {
             match self.peek().cloned().unwrap() {
                 Token::Word(word) => {
@@ -116,10 +129,23 @@ impl Parser {
                     let (fields, roms) = self.parse_block_body()?;
                     on_block(word, fields, roms)?;
                 }
-                Token::Close => return Err(Error::Dat { path: None, reason: "unexpected ')'".into() }),
-                Token::Open => return Err(Error::Dat { path: None, reason: "expected a block keyword".into() }),
+                Token::Close => {
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: "unexpected ')'".into(),
+                    });
+                }
+                Token::Open => {
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: "expected a block keyword".into(),
+                    });
+                }
                 Token::Quoted(s) => {
-                    return Err(Error::Dat { path: None, reason: format!("expected a block keyword, found {s:?}") })
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: format!("expected a block keyword, found {s:?}"),
+                    });
                 }
             }
         }
@@ -133,14 +159,20 @@ impl Parser {
         let mut roms = Vec::new();
         loop {
             match self.peek().cloned() {
-                None => return Err(Error::Dat { path: None, reason: "unexpected end of file inside block".into() }),
+                None => {
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: "unexpected end of file inside block".into(),
+                    });
+                }
                 Some(Token::Close) => {
                     self.pos += 1;
                     return Ok((fields, roms));
                 }
                 Some(Token::Word(word)) => {
                     self.pos += 1;
-                    if word.eq_ignore_ascii_case("rom") && matches!(self.peek(), Some(Token::Open)) {
+                    if word.eq_ignore_ascii_case("rom") && matches!(self.peek(), Some(Token::Open))
+                    {
                         self.pos += 1;
                         let (rom_fields, _) = self.parse_block_body()?;
                         roms.push(PendingRom::from_fields(rom_fields));
@@ -158,21 +190,30 @@ impl Parser {
                         other => {
                             return Err(Error::Dat {
                                 path: None,
-                                reason: format!("expected a value for {word:?}, found {:?}", other.map(|t| match t {
-                                    Token::Word(w) => format!("word {w:?}"),
-                                    Token::Quoted(q) => format!("quoted {q:?}"),
-                                    Token::Open => "'('".to_string(),
-                                    Token::Close => "')'".to_string(),
-                                })),
-                            })
+                                reason: format!(
+                                    "expected a value for {word:?}, found {:?}",
+                                    other.map(|t| match t {
+                                        Token::Word(w) => format!("word {w:?}"),
+                                        Token::Quoted(q) => format!("quoted {q:?}"),
+                                        Token::Open => "'('".to_string(),
+                                        Token::Close => "')'".to_string(),
+                                    })
+                                ),
+                            });
                         }
                     }
                 }
                 Some(Token::Open) => {
-                    return Err(Error::Dat { path: None, reason: "unexpected '(' in block body".into() })
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: "unexpected '(' in block body".into(),
+                    });
                 }
                 Some(Token::Quoted(q)) => {
-                    return Err(Error::Dat { path: None, reason: format!("expected key, found {q:?}") })
+                    return Err(Error::Dat {
+                        path: None,
+                        reason: format!("expected key, found {q:?}"),
+                    });
                 }
             }
         }
@@ -188,7 +229,9 @@ struct PendingRom {
 
 impl PendingRom {
     fn from_fields(fields: Vec<(String, String)>) -> PendingRom {
-        PendingRom { fields: fields.into_iter().collect() }
+        PendingRom {
+            fields: fields.into_iter().collect(),
+        }
     }
 
     fn get(&self, key: &str) -> Option<&str> {
@@ -296,7 +339,11 @@ impl PendingGame {
     fn into_release(self, id: u32) -> Release {
         Release {
             id: ReleaseId(id),
-            name: if self.name.is_empty() { self.description.clone().unwrap_or_default() } else { self.name },
+            name: if self.name.is_empty() {
+                self.description.clone().unwrap_or_default()
+            } else {
+                self.name
+            },
             parsed: None,
             components: self.components,
             parent_name: self.parent_name,
@@ -342,7 +389,10 @@ mod tests {
 
     #[test]
     fn tokenizer_resolves_escapes_and_rejects_unterminated() {
-        assert_eq!(tokenize(br#"name "say \"hi\" (ok)""#).unwrap()[1], Token::Quoted("say \"hi\" (ok)".into()));
+        assert_eq!(
+            tokenize(br#"name "say \"hi\" (ok)""#).unwrap()[1],
+            Token::Quoted("say \"hi\" (ok)".into())
+        );
         assert!(tokenize(b"name \"unterminated").is_err());
     }
 
@@ -353,10 +403,7 @@ game ( name "Multi" romof "Parent"
   rom ( name "a.bin" size 4 crc 00000001 )
   rom ( name "b (track 2).bin" size 4 crc 00000002 )
 )"#;
-        let dat = parse_cmpro(src.as_slice(),
-            DatGroup::Libretro,
-        )
-        .unwrap();
+        let dat = parse_cmpro(src.as_slice(), DatGroup::Libretro).unwrap();
         assert_eq!(dat.set.name, "Sys");
         assert_eq!(dat.releases.len(), 1);
         let r = &dat.releases[0];
@@ -373,7 +420,11 @@ game ( name "Multi" romof "Parent"
 
     #[test]
     fn no_games_is_invalid() {
-        let err = parse_cmpro(b"clrmamepro ( name \"x\" )\n".as_slice(), DatGroup::Libretro).unwrap_err();
+        let err = parse_cmpro(
+            b"clrmamepro ( name \"x\" )\n".as_slice(),
+            DatGroup::Libretro,
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("no game"), "{err}");
     }
 }

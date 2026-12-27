@@ -126,6 +126,9 @@ pub struct LegacyRef {
     pub group: String,
     #[serde(default = "default_true")]
     pub enabled: bool,
+    /// Optional DAT file/name within that group; see [`Config::dat_file`].
+    #[serde(default)]
+    pub dat: Option<String>,
 }
 
 fn default_legacy_group() -> String {
@@ -150,8 +153,14 @@ pub struct ExportConfig {
 impl Default for ExportConfig {
     fn default() -> Self {
         ExportConfig {
-            region_priority: ["USA", "World", "Europe", "Japan"].iter().map(|s| s.to_string()).collect(),
-            exclude: ["prototype", "beta"].into_iter().map(String::from).collect(),
+            region_priority: ["USA", "World", "Europe", "Japan"]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            exclude: ["prototype", "beta"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
             include_bios: false,
         }
     }
@@ -165,30 +174,107 @@ pub struct ArtConfig {
 
 impl Default for ArtConfig {
     fn default() -> Self {
-        ArtConfig { providers: vec!["libretro-thumbnails".into()] }
+        ArtConfig {
+            providers: vec!["libretro-thumbnails".into()],
+        }
     }
 }
 
 impl Config {
+    /// Read, parse and validate a config file. Relative paths inside the
+    /// config are left as written; resolving them against the config file's
+    /// directory is the caller's job (the CLI resolves `general.library`
+    /// the same way it resolves `--library`).
+    pub fn load(path: &std::path::Path) -> Result<Config> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| Error::io(format!("config {}", path.display()), e))?;
+        let cfg: Config = toml::from_str(&text).map_err(|e| Error::Config {
+            reason: format!("{}: {e}", path.display()),
+        })?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    /// Resolve the primary DAT for `system` to a file under `dats_dir`
+    /// (the `dats/` directory next to the config file) and its group id.
+    ///
+    /// If `primary.dat` is set it is taken literally: absolute paths are
+    /// used as-is, anything else is joined onto `dats_dir` (so
+    /// `dat = "snes/nointro-snes.dat"` looks in `dats/snes/`).
+    /// Otherwise the file is discovered by the `<group>-<system>` stem
+    /// convention — `nointro-snes.dat`, `nointro-snes-libretro.dat`, …
+    /// searched first flat in `dats_dir`, then in `dats_dir/<system>/`.
+    /// Exactly one candidate must exist: zero or several are errors, never
+    /// guesses, and the message says how to pin the file with `dat`.
+    pub fn dat_file(&self, dats_dir: &std::path::Path, system: &str) -> Result<(PathBuf, String)> {
+        let sys = self.system(system)?;
+        let primary = sys.primary.as_ref().ok_or_else(|| Error::Config {
+            reason: format!("systems.{system} has no primary DAT"),
+        })?;
+        resolve_ref(
+            dats_dir,
+            system,
+            &primary.group,
+            primary.dat.as_deref(),
+            "primary",
+        )
+    }
+
+    /// Resolve the legacy DAT for `system`, or `None` when the system has
+    /// no legacy tier or it is disabled. Same resolution rules as
+    /// [`Config::dat_file`].
+    pub fn legacy_dat_file(
+        &self,
+        dats_dir: &std::path::Path,
+        system: &str,
+    ) -> Result<Option<(PathBuf, String)>> {
+        let sys = self.system(system)?;
+        match &sys.legacy {
+            Some(legacy) if legacy.enabled => resolve_ref(
+                dats_dir,
+                system,
+                &legacy.group,
+                legacy.dat.as_deref(),
+                "legacy",
+            )
+            .map(Some),
+            _ => Ok(None),
+        }
+    }
+
+    fn system(&self, id: &str) -> Result<&SystemConfig> {
+        self.systems.get(id).ok_or_else(|| Error::Config {
+            reason: format!("unknown system {id:?} in config"),
+        })
+    }
+
     /// Pure validation: reject configs that would cause surprising behaviour
     /// before any stage runs. Deliberately strict about unknown fields (they
     /// come from `deny_unknown_fields` at parse time).
     pub fn validate(&self) -> Result<()> {
         if self.sources.is_empty() {
-            return Err(Error::Config { reason: "no [[source]] blocks configured".into() });
+            return Err(Error::Config {
+                reason: "no [[source]] blocks configured".into(),
+            });
         }
         if self.general.library.as_os_str().is_empty() {
-            return Err(Error::Config { reason: "general.library is empty".into() });
+            return Err(Error::Config {
+                reason: "general.library is empty".into(),
+            });
         }
         let mut seen = std::collections::HashSet::new();
         for (i, src) in self.sources.iter().enumerate() {
             if src.path.as_os_str().is_empty() {
-                return Err(Error::Config { reason: format!("sources[{i}].path is empty") });
+                return Err(Error::Config {
+                    reason: format!("sources[{i}].path is empty"),
+                });
             }
             // Two sources on the same path would double-process everything and
             // make duplicate verdicts meaningless.
             if !seen.insert(src.path.clone()) {
-                return Err(Error::Config { reason: format!("sources[{i}] duplicates an earlier path") });
+                return Err(Error::Config {
+                    reason: format!("sources[{i}] duplicates an earlier path"),
+                });
             }
             for sys in src.systems.iter().chain(src.strict_dat.iter()) {
                 if !self.systems.contains_key(sys) {
@@ -199,7 +285,19 @@ impl Config {
             }
         }
         for (id, sys) in &self.systems {
+            if let Some(primary) = &sys.primary {
+                if primary.group.is_empty() {
+                    return Err(Error::Config {
+                        reason: format!("systems.{id}.primary.group is empty"),
+                    });
+                }
+            }
             if let Some(legacy) = &sys.legacy {
+                if legacy.group.is_empty() {
+                    return Err(Error::Config {
+                        reason: format!("systems.{id}.legacy.group is empty"),
+                    });
+                }
                 if sys.primary.is_none() {
                     return Err(Error::Config {
                         reason: format!("systems.{id} has a legacy tier but no primary DAT"),
@@ -211,6 +309,71 @@ impl Config {
             }
         }
         Ok(())
+    }
+}
+
+fn resolve_ref(
+    dats_dir: &std::path::Path,
+    system: &str,
+    group: &str,
+    dat: Option<&str>,
+    tier: &str,
+) -> Result<(PathBuf, String)> {
+    if let Some(dat) = dat {
+        let path = PathBuf::from(dat);
+        return Ok((
+            if path.is_absolute() {
+                path
+            } else {
+                dats_dir.join(path)
+            },
+            group.to_string(),
+        ));
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    let subdir = dats_dir.join(system);
+    for dir in [dats_dir, &subdir] {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            // `<group>-<system>` stem prefix, case-insensitive: matches both
+            // `nointro-snes.dat` and `nointro-snes-libretro.dat`.
+            let want = format!("{group}-{system}").to_ascii_lowercase();
+            if stem.to_ascii_lowercase().starts_with(&want) {
+                candidates.push(path);
+            }
+        }
+    }
+    candidates.sort();
+    match candidates.len() {
+        1 => Ok((candidates.into_iter().next().unwrap(), group.to_string())),
+        0 => Err(Error::Config {
+            reason: format!(
+                "no {tier} DAT for system {system:?} (group {group:?}) in {} or {}/: \
+                 expected a file named `{group}-{system}.*`, or set {tier}.dat in the config",
+                dats_dir.display(),
+                dats_dir.join(system).display()
+            ),
+        }),
+        _ => Err(Error::Config {
+            reason: format!(
+                "several {tier} DAT candidates for system {system:?} (group {group:?}): \
+                 {}, or set {tier}.dat in the config",
+                candidates
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        }),
     }
 }
 
@@ -259,7 +422,10 @@ providers = ["libretro-thumbnails"]
         assert_eq!(cfg.sources[0].mode, SourceMode::Copy);
         assert_eq!(cfg.sources[0].strict_dat.as_deref(), Some("snes"));
         assert!(cfg.systems["snes"].merge);
-        assert_eq!(cfg.systems["snes"].legacy.as_ref().unwrap().group, "goodtools");
+        assert_eq!(
+            cfg.systems["snes"].legacy.as_ref().unwrap().group,
+            "goodtools"
+        );
         assert_eq!(cfg.systems["psx"].convert_to.as_deref(), Some("chd"));
         assert!(cfg.validate().is_ok());
     }
@@ -284,10 +450,9 @@ providers = ["libretro-thumbnails"]
 
     #[test]
     fn validate_rejects_unknown_system_and_duplicate_paths() {
-        let mut cfg: Config = toml::from_str(
-            "[[source]]\npath = \"/a\"\nsystems = [\"snes\"]\n[systems.gb]\n",
-        )
-        .unwrap();
+        let mut cfg: Config =
+            toml::from_str("[[source]]\npath = \"/a\"\nsystems = [\"snes\"]\n[systems.gb]\n")
+                .unwrap();
         assert!(cfg.validate().is_err()); // snes not configured
 
         cfg.sources.clear();
@@ -305,6 +470,127 @@ providers = ["libretro-thumbnails"]
         });
         let err = cfg.validate().unwrap_err();
         assert!(err.to_string().contains("duplicates"), "{err}");
+    }
+
+    #[test]
+    fn load_reads_a_config_file_and_validates_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, DOC_EXAMPLE).unwrap();
+        let cfg = Config::load(&path).unwrap();
+        assert_eq!(cfg.sources.len(), 1);
+        assert_eq!(cfg.general.library, PathBuf::from("library"));
+    }
+
+    #[test]
+    fn load_rejects_missing_and_invalid_files() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(Config::load(&dir.path().join("absent.toml")).is_err());
+        let bad = dir.path().join("bad.toml");
+        std::fs::write(
+            &bad,
+            "[[source]]\npath = \"/a\"\n[general]\nlibary = \"x\"\n",
+        )
+        .unwrap();
+        assert!(Config::load(&bad).is_err(), "unknown keys are rejected");
+    }
+
+    const RESOLVE_CFG: &str = r#"
+[[source]]
+path = "/a"
+
+[systems.snes]
+primary = { group = "nointro" }
+legacy = { group = "goodtools", enabled = true }
+
+[systems.gb]
+primary = { group = "libretro", dat = "gb/libretro-gb.rdb" }
+legacy = { group = "goodtools", enabled = false }
+"#;
+
+    fn touch(path: &PathBuf) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+
+    #[test]
+    fn dat_file_discovers_by_group_system_stem() {
+        let dir = tempfile::tempdir().unwrap();
+        let dats = dir.path().join("dats");
+        touch(&dats.join("nointro-snes.dat"));
+        touch(&dats.join("nointro-gb.dat")); // different system: not a candidate
+        touch(&dats.join("redump-snes.dat")); // different group: not a candidate
+        let cfg: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        let (path, group) = cfg.dat_file(&dats, "snes").unwrap();
+        assert_eq!(path, dats.join("nointro-snes.dat"));
+        assert_eq!(group, "nointro");
+    }
+
+    #[test]
+    fn dat_file_finds_per_system_subdirectory() {
+        let dir = tempfile::tempdir().unwrap();
+        let dats = dir.path().join("dats");
+        touch(&dats.join("snes").join("nointro-snes-libretro.dat"));
+        let cfg: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        assert_eq!(
+            cfg.dat_file(&dats, "snes").unwrap().0,
+            dats.join("snes").join("nointro-snes-libretro.dat")
+        );
+    }
+
+    #[test]
+    fn dat_file_explicit_dat_is_joined_or_absolute() {
+        let dir = tempfile::tempdir().unwrap();
+        let dats = dir.path().join("dats");
+        let cfg: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        assert_eq!(
+            cfg.dat_file(&dats, "gb").unwrap().0,
+            dats.join("gb").join("libretro-gb.rdb")
+        );
+        let mut cfg2: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        cfg2.systems
+            .get_mut("gb")
+            .unwrap()
+            .primary
+            .as_mut()
+            .unwrap()
+            .dat = Some("/elsewhere/gb.rdb".into());
+        assert_eq!(
+            cfg2.dat_file(&dats, "gb").unwrap().0,
+            PathBuf::from("/elsewhere/gb.rdb")
+        );
+    }
+
+    #[test]
+    fn dat_file_ambiguous_or_missing_is_an_error_not_a_guess() {
+        let dir = tempfile::tempdir().unwrap();
+        let dats = dir.path().join("dats");
+        touch(&dats.join("nointro-snes.dat"));
+        touch(&dats.join("nointro-snes-libretro.dat"));
+        let cfg: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        let err = cfg.dat_file(&dats, "snes").unwrap_err().to_string();
+        assert!(err.contains("several"), "{err}");
+        assert!(err.contains("primary.dat"), "{err}");
+
+        let empty = dir.path().join("empty");
+        let err = cfg.dat_file(&empty, "snes").unwrap_err().to_string();
+        assert!(err.contains("no primary DAT"), "{err}");
+        assert!(err.contains("primary.dat"), "{err}");
+    }
+
+    #[test]
+    fn legacy_dat_file_respects_enabled_and_discovers() {
+        let dir = tempfile::tempdir().unwrap();
+        let dats = dir.path().join("dats");
+        touch(&dats.join("goodtools-snes.dat"));
+        let cfg: Config = toml::from_str(RESOLVE_CFG).unwrap();
+        let (path, group) = cfg.legacy_dat_file(&dats, "snes").unwrap().unwrap();
+        assert_eq!(path, dats.join("goodtools-snes.dat"));
+        assert_eq!(group, "goodtools");
+        // Disabled legacy tier resolves to nothing, never to a file.
+        assert!(cfg.legacy_dat_file(&dats, "gb").unwrap().is_none());
+        // Unknown system is an error, not silence.
+        assert!(cfg.dat_file(&dats, "nes").is_err());
     }
 
     #[test]

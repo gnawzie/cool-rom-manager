@@ -13,14 +13,24 @@ use crm_core::{Error, Result};
 pub enum Format {
     LogiqxXml,
     CmproText,
+    /// libretro-database `.rdb` (binary, MessagePack entries).
+    Rdb,
     Unknown,
 }
 
 impl Format {
     pub fn of(bytes: &[u8]) -> Format {
+        // Binary format: magic first, no preamble.
+        if bytes.starts_with(b"RARCHDB\0") {
+            return Format::Rdb;
+        }
         let head = skip_preamble(bytes);
         if head.starts_with(b"<") {
-            return if contains(bytes, b"<datafile") { Format::LogiqxXml } else { Format::Unknown };
+            return if contains(bytes, b"<datafile") {
+                Format::LogiqxXml
+            } else {
+                Format::Unknown
+            };
         }
         // CLRMamePro text: the header block is the first thing in the file.
         if contains(bytes, b"clrmamepro") || contains(bytes, b"game") {
@@ -34,7 +44,10 @@ impl Format {
 fn skip_preamble(bytes: &[u8]) -> &[u8] {
     let mut i = 0;
     loop {
-        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == 0xEF && bytes[i..].starts_with(&[0xEF, 0xBB, 0xBF])) {
+        while i < bytes.len()
+            && (bytes[i].is_ascii_whitespace()
+                || bytes[i] == 0xEF && bytes[i..].starts_with(&[0xEF, 0xBB, 0xBF]))
+        {
             if bytes[i..].starts_with(&[0xEF, 0xBB, 0xBF]) {
                 i += 3;
             } else {
@@ -74,10 +87,15 @@ fn find(haystack: &[u8], from: usize, needle: &[u8]) -> Option<usize> {
 /// Read a DAT into memory, wrapping I/O failures as [`Error::Dat`].
 pub fn read_all<R: Read>(mut r: R) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
-    r.read_to_end(&mut buf)
-        .map_err(|e| Error::Dat { path: None, reason: format!("read failed: {e}") })?;
+    r.read_to_end(&mut buf).map_err(|e| Error::Dat {
+        path: None,
+        reason: format!("read failed: {e}"),
+    })?;
     if buf.is_empty() {
-        return Err(Error::Dat { path: None, reason: "file is empty".into() });
+        return Err(Error::Dat {
+            path: None,
+            reason: "file is empty".into(),
+        });
     }
     Ok(buf)
 }
@@ -88,11 +106,21 @@ mod tests {
 
     #[test]
     fn classifies_by_content() {
-        assert_eq!(Format::of(b"<?xml version=\"1.0\"?>\n<datafile></datafile>"), Format::LogiqxXml);
+        assert_eq!(
+            Format::of(b"<?xml version=\"1.0\"?>\n<datafile></datafile>"),
+            Format::LogiqxXml
+        );
         assert_eq!(Format::of(b"\xEF\xBB\xBF<datafile/>"), Format::LogiqxXml);
-        assert_eq!(Format::of(b"<!-- comment -->\n<datafile/>"), Format::LogiqxXml);
+        assert_eq!(
+            Format::of(b"<!-- comment -->\n<datafile/>"),
+            Format::LogiqxXml
+        );
         assert_eq!(Format::of(b"game (\n\tname \"x\"\n)\n"), Format::CmproText);
-        assert_eq!(Format::of(b"clrmamepro (\n name \"x\"\n)\n"), Format::CmproText);
+        assert_eq!(
+            Format::of(b"clrmamepro (\n name \"x\"\n)\n"),
+            Format::CmproText
+        );
+        assert_eq!(Format::of(b"RARCHDB\0\0\0\0\0\0\0\0\x80"), Format::Rdb);
         assert_eq!(Format::of(b"hello world\n"), Format::Unknown);
         assert_eq!(Format::of(b"<html><body/></html>"), Format::Unknown);
         assert_eq!(Format::of(b""), Format::Unknown);

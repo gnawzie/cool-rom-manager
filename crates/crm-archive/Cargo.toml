@@ -6,4 +6,9 @@ rust-version.workspace = true
 
 [dependencies]
 crm-core = { workspace = true }
-thiserror = { workspace = true }
+crm-hash = { workspace = true }
+zip = { workspace = true }
+sevenz-rust = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

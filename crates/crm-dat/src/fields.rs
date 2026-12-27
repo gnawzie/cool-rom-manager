@@ -48,12 +48,12 @@ pub fn flag(raw: &str) -> Option<bool> {
 /// Non-empty after trimming, and never the empty string.
 fn clean(raw: &str) -> Option<String> {
     let s = raw.trim().replace(['_', ' '], "");
-    let s = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(&s).to_string();
-    if s.is_empty() {
-        None
-    } else {
-        Some(s)
-    }
+    let s = s
+        .strip_prefix("0x")
+        .or_else(|| s.strip_prefix("0X"))
+        .unwrap_or(&s)
+        .to_string();
+    if s.is_empty() { None } else { Some(s) }
 }
 
 /// Role of a component, inferred from its name when the DAT does not say.
@@ -93,7 +93,10 @@ fn is_track_name(file_name: &str) -> bool {
     while let Some(at) = stem[from..].find("track") {
         let at = from + at + "track".len();
         let mut rest = stem[at..].chars().peekable();
-        while rest.peek().is_some_and(|c| matches!(c, ' ' | '_' | '-' | '.')) {
+        while rest
+            .peek()
+            .is_some_and(|c| matches!(c, ' ' | '_' | '-' | '.'))
+        {
             rest.next();
         }
         if rest.next().is_some_and(|c| c.is_ascii_digit()) {

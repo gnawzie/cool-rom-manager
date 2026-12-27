@@ -10,14 +10,35 @@
 
 use crm_core::naming::{Devstatus, Disc, Lang, ParsedName, Region};
 
-use super::{Field, Segment, all_in, comma_parts, devstatus_in, has_trailing_number, head_word, is_date, join_title, scan};
+use super::{
+    Field, Segment, all_in, comma_parts, devstatus_in, has_trailing_number, head_word, is_date,
+    join_title, scan,
+};
 
 /// Region spellings No-Intro uses: full names. Single-letter codes belong to
 /// GoodTools and are handled there.
 const REGIONS: &[&str] = &[
-    "USA", "Japan", "Europe", "World", "Australia", "Canada", "Asia", "Korea", "China", "Sweden",
-    "Finland", "Netherlands", "Germany", "France", "Spain", "Italy", "Poland", "Russia",
-    "Portugal", "Brazil", "Uk",
+    "USA",
+    "Japan",
+    "Europe",
+    "World",
+    "Australia",
+    "Canada",
+    "Asia",
+    "Korea",
+    "China",
+    "Sweden",
+    "Finland",
+    "Netherlands",
+    "Germany",
+    "France",
+    "Spain",
+    "Italy",
+    "Poland",
+    "Russia",
+    "Portugal",
+    "Brazil",
+    "Uk",
 ];
 
 pub fn parse(raw: &str) -> ParsedName {
@@ -69,7 +90,7 @@ fn apply(out: &mut ParsedName, field: &Field, text: &str) {
             if !collision {
                 out.devstatus = *status;
             }
-            // The model holds exactly one devstatus, and "(Beta 2)" / 
+            // The model holds exactly one devstatus, and "(Beta 2)" /
             // "(Aftermarket) (Unl)" carry more than a channel. Whatever the
             // model cannot hold is recorded rather than dropped.
             if collision || has_trailing_number(text) || text.split_whitespace().count() > 1 {
@@ -80,7 +101,11 @@ fn apply(out: &mut ParsedName, field: &Field, text: &str) {
             out.revision.get_or_insert_with(|| rev.clone());
         }
         Field::Disc { number, side } => {
-            out.disc.get_or_insert(Disc { number: *number, of: None, side: *side });
+            out.disc.get_or_insert(Disc {
+                number: *number,
+                of: None,
+                side: *side,
+            });
         }
         Field::Bios => out.bios = true,
         Field::Special(s) => out.special.push(s.clone()),
@@ -107,14 +132,21 @@ fn classify(text: &str) -> Field {
         }
         let word = head_word(text);
         let lower = word.to_ascii_lowercase();
-        if lower == "rev" || (lower.starts_with('v') && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit())) {
+        if lower == "rev"
+            || (lower.starts_with('v')
+                && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit()))
+        {
             return Field::Revision(text.to_string());
         }
         if matches!(lower.as_str(), "disc" | "side" | "cd") {
             let rest = text[word.len()..].trim();
             return Field::Disc {
                 number: rest.parse::<u16>().ok(),
-                side: rest.chars().next().filter(|c| c.is_alphabetic()).map(|c| c.to_ascii_uppercase()),
+                side: rest
+                    .chars()
+                    .next()
+                    .filter(|c| c.is_alphabetic())
+                    .map(|c| c.to_ascii_uppercase()),
             };
         }
         if is_date(text) {
@@ -179,7 +211,10 @@ mod tests {
     fn languages_and_revision() {
         let p = parse("Super Metroid (USA, Europe) (En,Fr,De) (Rev A)");
         assert_eq!(p.title, "Super Metroid");
-        assert_eq!(p.languages.iter().map(|l| l.as_str()).collect::<Vec<_>>(), ["en", "fr", "de"]);
+        assert_eq!(
+            p.languages.iter().map(|l| l.as_str()).collect::<Vec<_>>(),
+            ["en", "fr", "de"]
+        );
         assert_eq!(p.revision.as_deref(), Some("Rev A"));
     }
 
@@ -212,7 +247,12 @@ mod tests {
         assert_eq!(p.title, "16 BIT XMAS 2011 - Christmas Craze");
         // "(Unl)" maps to a devstatus too, but the first devstatus wins and the
         // second is recorded as a marker rather than being silently dropped.
-        assert!(p.special.contains(&"(Unl)".to_string()) || p.additional.contains(&"Unl".to_string()), "{:?} {:?}", p.special, p.additional);
+        assert!(
+            p.special.contains(&"(Unl)".to_string()) || p.additional.contains(&"Unl".to_string()),
+            "{:?} {:?}",
+            p.special,
+            p.additional
+        );
     }
 
     #[test]
@@ -249,14 +289,32 @@ mod tests {
     #[test]
     fn disc_and_side_are_parsed() {
         let p = parse("Some Multi (Japan) (Disc 2)");
-        assert_eq!(p.disc, Some(Disc { number: Some(2), of: None, side: None }));
+        assert_eq!(
+            p.disc,
+            Some(Disc {
+                number: Some(2),
+                of: None,
+                side: None
+            })
+        );
     }
 
     #[test]
     fn empty_and_odd_names_do_not_panic() {
-        for raw in ["", "   ", "()", "[]", "No parens at all", "Trailing (", "Weird ]name["] {
+        for raw in [
+            "",
+            "   ",
+            "()",
+            "[]",
+            "No parens at all",
+            "Trailing (",
+            "Weird ]name[",
+        ] {
             let p = parse(raw);
-            assert!(!p.title.is_empty() || raw.trim().is_empty(), "title for {raw:?}");
+            assert!(
+                !p.title.is_empty() || raw.trim().is_empty(),
+                "title for {raw:?}"
+            );
         }
     }
 }

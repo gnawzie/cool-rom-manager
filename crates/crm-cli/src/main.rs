@@ -9,7 +9,12 @@ mod commands;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "crm", version, about = "Manage a clean ROM / disc-image library", propagate_version = true)]
+#[command(
+    name = "crm",
+    version,
+    about = "Manage a clean ROM / disc-image library",
+    propagate_version = true
+)]
 struct Cli {
     /// Collection root: holds config.toml, dats/ and library/ (Description's storage scheme).
     #[arg(short, long, global = true)]
@@ -33,18 +38,27 @@ enum Command {
     /// Scan a directory and report what matches the given DAT(s). Read-only.
     Scan {
         path: std::path::PathBuf,
-        /// Primary DAT for this system (No-Intro/Redump/…).
+        /// Primary DAT for this system (No-Intro/Redump/…). When omitted,
+        /// taken from the config's `primary` for --system.
         #[arg(long)]
-        dat: std::path::PathBuf,
+        dat: Option<std::path::PathBuf>,
         /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
         #[arg(long, default_value = "custom")]
         group: String,
         /// Legacy GoodTools DAT, consulted only when the primary misses.
+        /// When omitted, taken from the config's enabled legacy tier.
         #[arg(long)]
         legacy_dat: Option<std::path::PathBuf>,
         /// DAT group of --legacy-dat.
         #[arg(long, default_value = "goodtools")]
         legacy_group: String,
+        /// System id for config-driven DAT resolution (required when
+        /// --dat or --legacy-dat is omitted and a config is present).
+        #[arg(long)]
+        system: Option<String>,
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
         /// List DAT releases with no match.
         #[arg(long)]
         missing: bool,
@@ -61,9 +75,56 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
-    /// Import a source into the library (not implemented yet).
+    /// Import a source into the library: survey, plan, then execute.
+    /// Copy by default; `--mode move` releases sources into quarantine
+    /// after verification and requires `--yes`.
     Import {
         path: std::path::PathBuf,
+        /// Primary DAT for this system (No-Intro/Redump/…). When omitted,
+        /// taken from the config's `primary` for --system.
+        #[arg(long)]
+        dat: Option<std::path::PathBuf>,
+        /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Legacy GoodTools DAT, consulted only when the primary misses.
+        /// When omitted, taken from the config's enabled legacy tier.
+        #[arg(long)]
+        legacy_dat: Option<std::path::PathBuf>,
+        /// DAT group of --legacy-dat.
+        #[arg(long, default_value = "goodtools")]
+        legacy_group: String,
+        /// System directory name under the library, e.g. `snes`.
+        #[arg(long)]
+        system: String,
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+        /// Library root. Defaults to the config's `general.library`
+        /// (resolved against the config file), else `<collection>/library`
+        /// when `--collection` is given.
+        #[arg(long)]
+        library: Option<std::path::PathBuf>,
+        /// `copy` (default) or `move` (release sources into quarantine).
+        #[arg(long, default_value = "copy")]
+        mode: String,
+        /// Render the plan and write nothing — not even a journal.
+        #[arg(long)]
+        dry_run: bool,
+        /// Confirm a move (releasing sources). Required for moves.
+        #[arg(long)]
+        yes: bool,
+        /// Files to hash concurrently.
+        #[arg(long)]
+        jobs: Option<usize>,
+    },
+    /// List every configured source: input directories, per-system DAT
+    /// groups, DAT files on disk, and image/metadata providers.
+    /// Read-only.
+    Sources {
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
     },
     /// Re-verify the library against its DATs (not implemented yet).
     Verify,
@@ -104,38 +165,120 @@ fn main() -> std::process::ExitCode {
 }
 
 fn default_jobs() -> usize {
-    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+    std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
+    let collection = cli.collection;
     match cli.command {
-        Command::Dat { command: DatCommand::Info { file, group, examples } } => {
-            commands::dat_info(&file, &group, examples)
-        }
+        Command::Dat {
+            command:
+                DatCommand::Info {
+                    file,
+                    group,
+                    examples,
+                },
+        } => commands::dat_info(&file, &group, examples),
         Command::Scan {
             path,
             dat,
             group,
             legacy_dat,
             legacy_group,
+            system,
+            config,
             missing,
             unknown,
             limit,
             csv,
             jobs,
-        } => commands::scan(
-            &path,
-            &dat,
-            &group,
-            legacy_dat.as_deref().map(|p| (p, legacy_group.as_str())),
-            jobs.unwrap_or_else(default_jobs),
-            commands::View { list_missing: missing, list_unknown: unknown, limit },
-            csv.as_deref(),
-        ),
+        } => {
+            let ((dat, group), legacy) = commands::resolve_dats(
+                dat,
+                &group,
+                legacy_dat.map(|p| (p, legacy_group)),
+                system.as_deref(),
+                config.as_deref(),
+                collection.as_deref(),
+            )?;
+            commands::scan(
+                &path,
+                &dat,
+                &group,
+                legacy.as_ref().map(|(p, g)| (p.as_path(), g.as_str())),
+                jobs.unwrap_or_else(default_jobs),
+                commands::View {
+                    list_missing: missing,
+                    list_unknown: unknown,
+                    limit,
+                },
+                csv.as_deref(),
+            )
+        }
+        Command::Import {
+            path,
+            dat,
+            group,
+            legacy_dat,
+            legacy_group,
+            system,
+            config,
+            library,
+            mode,
+            dry_run,
+            yes,
+            jobs,
+        } => {
+            let ((dat, group), legacy) = commands::resolve_dats(
+                dat,
+                &group,
+                legacy_dat.map(|p| (p, legacy_group)),
+                Some(&system),
+                config.as_deref(),
+                collection.as_deref(),
+            )?;
+            let library = match library {
+                Some(library) => library,
+                None => match commands::config_or_none(config.as_deref(), collection.as_deref())? {
+                    Some((cfg, config_dir)) => {
+                        let library = cfg.general.library;
+                        if library.is_absolute() {
+                            library
+                        } else {
+                            config_dir.join(library)
+                        }
+                    }
+                    None => match collection.map(|c| c.join("library")) {
+                        Some(library) => library,
+                        None => {
+                            return Err(anyhow::anyhow!(
+                                "--library is required (or pass --collection) for crm import"
+                            ));
+                        }
+                    },
+                },
+            };
+            commands::import(
+                &path,
+                &dat,
+                &group,
+                legacy.as_ref().map(|(p, g)| (p.as_path(), g.as_str())),
+                &system,
+                &library,
+                commands::parse_mode(&mode)?,
+                dry_run,
+                yes,
+                jobs.unwrap_or_else(default_jobs),
+            )
+        }
+        Command::Sources { config } => commands::sources(config.as_deref(), collection.as_deref()),
         not_yet => {
             let name = match not_yet {
                 Command::Scan { .. } => "crm scan",
-                Command::Import { .. } => "crm import",
+                Command::Import { .. } => unreachable!(),
+                Command::Sources { .. } => unreachable!(),
                 Command::Verify => "crm verify",
                 Command::Export { .. } => "crm export",
                 Command::Dat { .. } => unreachable!(),

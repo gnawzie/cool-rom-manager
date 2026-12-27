@@ -82,8 +82,13 @@ impl Fixture {
         std::fs::write(root.join("nested/hello.txt"), b"hello").unwrap();
         // Nothing knows this one.
         std::fs::write(root.join("nested/zzz.bin"), b"zzz").unwrap();
-        // Archives are deferred, not hashed.
-        std::fs::write(root.join("pack.7z"), [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 9, 9]).unwrap();
+        // Magic bytes but no real header: an unreadable archive is an
+        // error for that file only, never a reason to drop the scan.
+        std::fs::write(
+            root.join("pack.7z"),
+            [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 9, 9],
+        )
+        .unwrap();
 
         std::fs::write(dir.path().join("dats/primary.xml"), primary_dat()).unwrap();
         std::fs::write(dir.path().join("dats/legacy.xml"), legacy_dat()).unwrap();
@@ -101,7 +106,6 @@ impl Fixture {
     }
 }
 
-
 fn scan(fx: &Fixture, args: &[&Path]) -> anyhow::Result<String> {
     let out = Command::new(env!("CARGO_BIN_EXE_crm"))
         .arg("scan")
@@ -114,7 +118,11 @@ fn scan(fx: &Fixture, args: &[&Path]) -> anyhow::Result<String> {
         .arg(fx.dat("legacy.xml"))
         .args(args)
         .output()?;
-    assert!(out.status.success(), "crm scan failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "crm scan failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     Ok(String::from_utf8(out.stdout)?)
 }
 
@@ -124,11 +132,14 @@ fn scan_reports_have_legacy_unknown_and_missing() {
     let out = scan(&fx, &[Path::new("--missing")]).unwrap();
 
     // Primary tier: the one file the modern DAT knows.
-    assert!(out.contains("matched     1 primary, 1 legacy-only"), "{out}");
+    assert!(
+        out.contains("matched     1 primary, 1 legacy-only"),
+        "{out}"
+    );
     // Nothing matched, so it is reported, never an error.
     assert!(out.contains("unknown     1"), "{out}");
-    // Archives wait for the archive milestone; they are not "unknown".
-    assert!(out.contains("3 hashed, 1 archive(s) deferred, 0 unreadable"), "{out}");
+    // The unreadable archive is reported, not hashed and not "unknown".
+    assert!(out.contains("3 hashed, 1 unreadable"), "{out}");
     // Have/missing accounting for the primary DAT.
     assert!(out.contains("have        1"), "{out}");
     assert!(out.contains("missing     1"), "{out}");
@@ -149,9 +160,16 @@ fn without_a_legacy_dat_the_legacy_file_is_unknown() {
         .arg(fx.dat("primary.xml"))
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let out = String::from_utf8(out.stdout).unwrap();
-    assert!(out.contains("matched     1 primary, 0 legacy-only"), "{out}");
+    assert!(
+        out.contains("matched     1 primary, 0 legacy-only"),
+        "{out}"
+    );
     assert!(out.contains("unknown     2"), "{out}");
     assert!(out.contains("legacy     (none)"), "{out}");
 }
@@ -173,14 +191,21 @@ fn csv_carries_the_per_file_verdicts() {
         .arg(csv_arg)
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let csv = std::fs::read_to_string(&csv_path).unwrap();
     let rows: Vec<&str> = csv.lines().collect();
     assert_eq!(rows[0], "path,size,verdict,tier,release");
     assert_eq!(rows.len(), 4, "{csv}");
     assert!(csv.contains(",have,primary,Test Game (USA)"), "{csv}");
-    assert!(csv.contains(",goodtools_only,legacy,Hello (World) [!]"), "{csv}");
+    assert!(
+        csv.contains(",goodtools_only,legacy,Hello (World) [!]"),
+        "{csv}"
+    );
     assert!(csv.contains("zzz.bin,3,unknown,,"), "{csv}");
     // Archives never appear as rows: they were never hashed.
     assert!(!csv.contains("pack.7z"), "{csv}");

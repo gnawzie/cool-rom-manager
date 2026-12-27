@@ -63,7 +63,15 @@ const REGION_CODES: &[(&str, Region)] = &[
 /// Broadcast standards and hardware pseudo-regions. Not regions: `(PAL)` says
 /// nothing about *where*, and treating it as a region would make a "USA only"
 /// export silently include PAL titles.
-const STANDARDS: &[&str] = &["PAL", "NTSC", "HES", "NTSC-J", "NTSC-U", "PAL-A", "Super Famicom"];
+const STANDARDS: &[&str] = &[
+    "PAL",
+    "NTSC",
+    "HES",
+    "NTSC-J",
+    "NTSC-U",
+    "PAL-A",
+    "Super Famicom",
+];
 
 pub fn parse(raw: &str) -> ParsedName {
     let mut out = ParsedName::unknown(String::new());
@@ -115,7 +123,11 @@ pub fn parse(raw: &str) -> ParsedName {
                     }
                     Field::Bios => out.bios = true,
                     Field::Disc { number, side } => {
-                        out.disc.get_or_insert(crm_core::naming::Disc { number: *number, of: None, side: *side });
+                        out.disc.get_or_insert(crm_core::naming::Disc {
+                            number: *number,
+                            of: None,
+                            side: *side,
+                        });
                     }
                     Field::Special(s) | Field::Additional(s) => {
                         // Keep the exact token: a legacy field we only partly
@@ -169,7 +181,10 @@ fn classify_paren(text: &str) -> Field {
     }
     let parts = comma_parts(text);
     if parts.len() == 1 {
-        if let Some(region) = REGION_CODES.iter().find(|(code, _)| code.eq_ignore_ascii_case(&parts[0])) {
+        if let Some(region) = REGION_CODES
+            .iter()
+            .find(|(code, _)| code.eq_ignore_ascii_case(&parts[0]))
+        {
             return Field::Regions(vec![region.1.clone()]);
         }
         // Legacy kinds are usually qualified: "(SMW1 Hack)", "(TSB Hack)",
@@ -180,7 +195,10 @@ fn classify_paren(text: &str) -> Field {
         }
         let word = head_word(text);
         let lower = word.to_ascii_lowercase();
-        if lower == "rev" || (lower.starts_with('v') && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit())) {
+        if lower == "rev"
+            || (lower.starts_with('v')
+                && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit()))
+        {
             return Field::Revision(text.to_string());
         }
         if is_date(text) {
@@ -195,7 +213,12 @@ fn classify_paren(text: &str) -> Field {
 fn all_region_codes(parts: &[String]) -> Option<Vec<Region>> {
     parts
         .iter()
-        .map(|p| REGION_CODES.iter().find(|(code, _)| code.eq_ignore_ascii_case(p)).map(|(_, r)| r.clone()))
+        .map(|p| {
+            REGION_CODES
+                .iter()
+                .find(|(code, _)| code.eq_ignore_ascii_case(p))
+                .map(|(_, r)| r.clone())
+        })
         .collect()
 }
 
@@ -208,7 +231,12 @@ pub fn is_leftover_candidate(p: &ParsedName) -> bool {
     p.bad_dump
         || matches!(
             p.devstatus,
-            Devstatus::Proto | Devstatus::Beta | Devstatus::Demo | Devstatus::Sample | Devstatus::Aftermarket | Devstatus::Pirate
+            Devstatus::Proto
+                | Devstatus::Beta
+                | Devstatus::Demo
+                | Devstatus::Sample
+                | Devstatus::Aftermarket
+                | Devstatus::Pirate
         )
 }
 
@@ -234,7 +262,11 @@ mod tests {
         assert_eq!(p.title, "003 by Richard Nixon");
         assert_eq!(p.additional, vec!["2011-06-03".to_string()]);
         assert!(p.special.contains(&"[b1]".to_string()), "{:?}", p.special);
-        assert!(p.special.contains(&"(SMW1 Hack)".to_string()), "{:?}", p.special);
+        assert!(
+            p.special.contains(&"(SMW1 Hack)".to_string()),
+            "{:?}",
+            p.special
+        );
         assert!(is_leftover_candidate(&p));
     }
 
@@ -266,7 +298,11 @@ mod tests {
     fn pal_is_not_a_region() {
         let p = parse("Some Game (PAL) (HES)");
         assert!(p.regions.is_empty(), "{:?}", p.regions);
-        assert!(p.special.contains(&"(PAL)".to_string()) || p.special.contains(&"(HES)".to_string()), "{:?}", p.special);
+        assert!(
+            p.special.contains(&"(PAL)".to_string()) || p.special.contains(&"(HES)".to_string()),
+            "{:?}",
+            p.special
+        );
     }
 
     #[test]
@@ -292,7 +328,15 @@ mod tests {
 
     #[test]
     fn never_panics_on_legacy_oddities() {
-        for raw in ["", "[!]", "(U)", "ZZZ_", "Name [unclosed", "Name (unclosed", "[T+ENG] [b+]"] {
+        for raw in [
+            "",
+            "[!]",
+            "(U)",
+            "ZZZ_",
+            "Name [unclosed",
+            "Name (unclosed",
+            "[T+ENG] [b+]",
+        ] {
             let _ = parse(raw);
         }
     }

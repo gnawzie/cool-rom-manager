@@ -4,8 +4,8 @@
 //! (OpenGood), plus several mirrors. Streaming pull-parse, so a 50 MB Redump DAT
 //! never needs more than one release in memory at a time.
 
-use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
 use crm_core::Error;
+use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
 
 use crate::fields;
 
@@ -44,7 +44,9 @@ pub fn parse_logiqx<R: std::io::Read>(r: R, group: DatGroup) -> Result<Dat, Erro
                     "author" if in_header => text_target = Some(TextTarget::SetAuthor),
                     "homepage" if in_header => text_target = Some(TextTarget::SetHomepage),
                     "comment" if in_header => text_target = Some(TextTarget::SetComment),
-                    "description" if current.is_some() => text_target = Some(TextTarget::RelDescription),
+                    "description" if current.is_some() => {
+                        text_target = Some(TextTarget::RelDescription)
+                    }
                     "comment" if current.is_some() => text_target = Some(TextTarget::RelComment),
                     // <release> (Redump multi-region), <year>, <publisher>, …:
                     // recognized and ignored, never fatal (FR-DAT-4).
@@ -93,7 +95,7 @@ pub fn parse_logiqx<R: std::io::Read>(r: R, group: DatGroup) -> Result<Dat, Erro
                 return Err(Error::Dat {
                     path: None,
                     reason: format!("XML parse error at byte {}: {e}", reader.buffer_position()),
-                })
+                });
             }
         }
     }
@@ -119,7 +121,12 @@ enum TextTarget {
     RelComment,
 }
 
-fn apply_text(set: &mut DatSet, current: &mut Option<PendingRelease>, target: TextTarget, text: String) {
+fn apply_text(
+    set: &mut DatSet,
+    current: &mut Option<PendingRelease>,
+    target: TextTarget,
+    text: String,
+) {
     match target {
         TextTarget::SetName => set.name = text,
         TextTarget::SetDescription => set.description = Some(text),
@@ -219,7 +226,10 @@ impl PendingRelease {
             parsed: None,
             components: {
                 let total = self.pending.len();
-                self.pending.into_iter().map(|c| c.into_component(total)).collect()
+                self.pending
+                    .into_iter()
+                    .map(|c| c.into_component(total))
+                    .collect()
             },
             parent_name: self.parent_name,
             comment: self.comment.or(self.description),
@@ -294,10 +304,19 @@ mod tests {
 "#;
         let dat = parse_logiqx(xml.as_bytes(), DatGroup::NoIntro).unwrap();
         assert_eq!(dat.set.name, "A & B Collection <2024>");
-        assert_eq!(dat.set.description.as_deref(), Some("Simon & Garfunkel \"Vol. 1\" \u{2014} live"));
+        assert_eq!(
+            dat.set.description.as_deref(),
+            Some("Simon & Garfunkel \"Vol. 1\" \u{2014} live")
+        );
         assert_eq!(dat.releases[0].name, "Probotector II (Europe) & more");
-        assert_eq!(dat.releases[0].comment.as_deref(), Some("Escaped <description> with a stray &"));
-        assert_eq!(dat.releases[0].components[0].name, "Chip 'n' Dale & Critical Advantage (USA).sfc");
+        assert_eq!(
+            dat.releases[0].comment.as_deref(),
+            Some("Escaped <description> with a stray &")
+        );
+        assert_eq!(
+            dat.releases[0].components[0].name,
+            "Chip 'n' Dale & Critical Advantage (USA).sfc"
+        );
     }
 
     #[test]
@@ -315,12 +334,24 @@ mod tests {
     #[test]
     fn role_prefers_declared_type_over_extension() {
         // Declared type wins over everything.
-        assert_eq!(role_from_attrs(Some("Track"), "Disc 1.bin", 1), ComponentRole::Track);
-        assert_eq!(role_from_attrs(Some("CueSheet"), "Disc 1.cue", 3), ComponentRole::Cue);
+        assert_eq!(
+            role_from_attrs(Some("Track"), "Disc 1.bin", 1),
+            ComponentRole::Track
+        );
+        assert_eq!(
+            role_from_attrs(Some("CueSheet"), "Disc 1.cue", 3),
+            ComponentRole::Cue
+        );
         // A lone file is Data, whatever its name suggests (real 2600 DAT games).
-        assert_eq!(role_from_attrs(None, "Stellar Track (USA).a26", 1), ComponentRole::Data);
+        assert_eq!(
+            role_from_attrs(None, "Stellar Track (USA).a26", 1),
+            ComponentRole::Data
+        );
         // Inside a set, names decide.
-        assert_eq!(role_from_attrs(None, "Foo (Track 01).bin", 3), ComponentRole::Track);
+        assert_eq!(
+            role_from_attrs(None, "Foo (Track 01).bin", 3),
+            ComponentRole::Track
+        );
         assert_eq!(role_from_attrs(None, "Foo.cue", 3), ComponentRole::Cue);
     }
 
@@ -335,14 +366,21 @@ mod tests {
 
     #[test]
     fn dat_with_no_games_is_invalid() {
-        let err = parse_logiqx(b"<datafile><header><name>x</name></header></datafile>".as_slice(), DatGroup::Redump)
-            .unwrap_err();
+        let err = parse_logiqx(
+            b"<datafile><header><name>x</name></header></datafile>".as_slice(),
+            DatGroup::Redump,
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("no <game>"), "{err}");
     }
 
     #[test]
     fn broken_xml_is_reported_with_a_position() {
-        let err = parse_logiqx(b"<datafile><game name=\"x\"><rom/></datafile>".as_slice(), DatGroup::Redump).unwrap_err();
+        let err = parse_logiqx(
+            b"<datafile><game name=\"x\"><rom/></datafile>".as_slice(),
+            DatGroup::Redump,
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("byte"), "{err}");
     }
 
@@ -356,7 +394,14 @@ mod tests {
 </datafile>"#;
         let dat = parse_logiqx(&xml[..], DatGroup::NoIntro).unwrap();
         let idx = HashIndex::build(&dat);
-        let hit = idx.lookup(Some("2222222222222222222222222222222222222222"), None, None, None).unwrap();
+        let hit = idx
+            .lookup(
+                Some("2222222222222222222222222222222222222222"),
+                None,
+                None,
+                None,
+            )
+            .unwrap();
         assert_eq!(dat.release(hit.releases[0]).unwrap().name, "Game B (Japan)");
         assert_eq!(dat.parent_links().len(), 1);
     }

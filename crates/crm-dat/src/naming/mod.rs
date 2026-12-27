@@ -127,7 +127,10 @@ pub(crate) fn scan(name: &str) -> Vec<Segment> {
                 };
                 if closed {
                     push_text(&mut segments, &mut buf);
-                    segments.push(Segment::Group(Group { text: inner.trim().to_string(), raw: format!("({inner})") }));
+                    segments.push(Segment::Group(Group {
+                        text: inner.trim().to_string(),
+                        raw: format!("({inner})"),
+                    }));
                 } else {
                     buf.push('(');
                     buf.push_str(&inner);
@@ -170,7 +173,10 @@ pub(crate) enum Field {
     Languages(Vec<Lang>),
     Devstatus(Devstatus),
     Revision(String),
-    Disc { number: Option<u16>, side: Option<char> },
+    Disc {
+        number: Option<u16>,
+        side: Option<char>,
+    },
     Bios,
     /// Kept verbatim in `ParsedName::additional`.
     Additional(String),
@@ -182,14 +188,19 @@ pub(crate) enum Field {
 
 /// Split on commas and trim; `(USA, Europe)` → `["USA", "Europe"]`.
 pub(crate) fn comma_parts(text: &str) -> Vec<String> {
-    text.split(',').map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).collect()
+    text.split(',')
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
 }
 
 /// Is every comma-separated token in `vocab` (case-insensitive)?
 pub(crate) fn all_in(text: &str, vocab: &[&str]) -> bool {
     let parts = comma_parts(text);
     !parts.is_empty()
-        && parts.iter().all(|p| vocab.iter().any(|v| v.eq_ignore_ascii_case(p)))
+        && parts
+            .iter()
+            .all(|p| vocab.iter().any(|v| v.eq_ignore_ascii_case(p)))
 }
 
 /// A trailing build/edition number: `(Beta 2)`, `(Proto 1)`, `(Rev 3)`.
@@ -292,7 +303,10 @@ mod tests {
 
     #[test]
     fn title_collapses_whitespace_and_trailing_separators() {
-        assert_eq!(join_title(&["  Foo   ".into(), "-".into(), String::new()]), "Foo");
+        assert_eq!(
+            join_title(&["  Foo   ".into(), "-".into(), String::new()]),
+            "Foo"
+        );
     }
 
     #[test]

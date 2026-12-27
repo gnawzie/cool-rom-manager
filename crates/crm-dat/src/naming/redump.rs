@@ -12,14 +12,39 @@
 
 use crm_core::naming::{Disc, Lang, ParsedName};
 
-use super::{Field, Segment, all_in, comma_parts, devstatus_in, head_word, is_date, join_title, scan};
 use super::nointro::region_of;
+use super::{
+    Field, Segment, all_in, comma_parts, devstatus_in, head_word, is_date, join_title, scan,
+};
 
 /// Redump uses No-Intro's region spellings plus a few of its own (`UK`).
 const REGIONS: &[&str] = &[
-    "USA", "Japan", "Europe", "World", "Worldwide", "Australia", "Canada", "Asia", "Korea",
-    "China", "Sweden", "Finland", "Netherlands", "Germany", "France", "Spain", "Italy", "Poland",
-    "Russia", "Portugal", "Brazil", "UK", "England", "Greece", "Hungary", "Czech Republic",
+    "USA",
+    "Japan",
+    "Europe",
+    "World",
+    "Worldwide",
+    "Australia",
+    "Canada",
+    "Asia",
+    "Korea",
+    "China",
+    "Sweden",
+    "Finland",
+    "Netherlands",
+    "Germany",
+    "France",
+    "Spain",
+    "Italy",
+    "Poland",
+    "Russia",
+    "Portugal",
+    "Brazil",
+    "UK",
+    "England",
+    "Greece",
+    "Hungary",
+    "Czech Republic",
     "Taiwan",
 ];
 
@@ -27,8 +52,16 @@ const REGIONS: &[&str] = &[
 /// kept verbatim: export filters today exclude prototypes and betas, and a
 /// guess here would silently change what gets exported.
 const RELEASE_MARKERS: &[&str] = &[
-    "Rerelease", "Alt", "Covermount", "Serialized", "Promo", "Sample", "Jewel Case", "Slim Case",
-    "Bonus", "Limited",
+    "Rerelease",
+    "Alt",
+    "Covermount",
+    "Serialized",
+    "Promo",
+    "Sample",
+    "Jewel Case",
+    "Slim Case",
+    "Bonus",
+    "Limited",
 ];
 
 pub fn parse(raw: &str) -> ParsedName {
@@ -52,7 +85,11 @@ pub fn parse(raw: &str) -> ParsedName {
                         out.revision.get_or_insert_with(|| r.clone());
                     }
                     Field::Disc { number, side } => {
-                        out.disc.get_or_insert(Disc { number: *number, of: None, side: *side });
+                        out.disc.get_or_insert(Disc {
+                            number: *number,
+                            of: None,
+                            side: *side,
+                        });
                     }
                     Field::Bios => out.bios = true,
                     Field::Special(s) => out.special.push(s.clone()),
@@ -90,7 +127,10 @@ fn classify(text: &str) -> Field {
         }
         let word = head_word(text);
         let lower = word.to_ascii_lowercase();
-        if lower == "rev" || (lower.starts_with('v') && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit())) {
+        if lower == "rev"
+            || (lower.starts_with('v')
+                && text[1..].chars().next().is_some_and(|c| c.is_ascii_digit()))
+        {
             return Field::Revision(text.to_string());
         }
         match lower.as_str() {
@@ -98,7 +138,11 @@ fn classify(text: &str) -> Field {
                 let rest = text[word.len()..].trim();
                 return Field::Disc {
                     number: rest.parse::<u16>().ok(),
-                    side: rest.chars().next().filter(|c| c.is_alphabetic()).map(|c| c.to_ascii_uppercase()),
+                    side: rest
+                        .chars()
+                        .next()
+                        .filter(|c| c.is_alphabetic())
+                        .map(|c| c.to_ascii_uppercase()),
                 };
             }
             "side" => {
@@ -137,20 +181,37 @@ mod tests {
     fn multi_disc_numbering_is_structured() {
         let p = parse("Bioscopia - Where Science Conquers Evil (USA) (Disc 2)");
         assert_eq!(p.title, "Bioscopia - Where Science Conquers Evil");
-        assert_eq!(p.disc, Some(Disc { number: Some(2), of: None, side: None }));
+        assert_eq!(
+            p.disc,
+            Some(Disc {
+                number: Some(2),
+                of: None,
+                side: None
+            })
+        );
     }
 
     #[test]
     fn side_is_a_side_not_a_disc_number() {
         let p = parse("Some Optical Media (Japan) (Side B)");
-        assert_eq!(p.disc, Some(Disc { number: None, of: None, side: Some('B') }));
+        assert_eq!(
+            p.disc,
+            Some(Disc {
+                number: None,
+                of: None,
+                side: Some('B')
+            })
+        );
     }
 
     #[test]
     fn languages_with_multi_region() {
         let p = parse("Some Game (Germany) (En,Fr,De,Es,It) (Rerelease)");
         assert_eq!(p.regions, vec![Region::Germany]);
-        assert_eq!(p.languages.iter().map(|l| l.as_str()).collect::<Vec<_>>(), ["en", "fr", "de", "es", "it"]);
+        assert_eq!(
+            p.languages.iter().map(|l| l.as_str()).collect::<Vec<_>>(),
+            ["en", "fr", "de", "es", "it"]
+        );
         assert_eq!(p.special, vec!["Rerelease".to_string()]);
     }
 

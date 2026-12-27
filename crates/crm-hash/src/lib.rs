@@ -52,7 +52,10 @@ impl Hashes {
 /// Hash a whole file from disk.
 pub fn file(path: &Path) -> Result<Hashes> {
     let mut f = File::open(path).map_err(|e| crm_core::Error::io(path.display().to_string(), e))?;
-    let len = f.metadata().map_err(|e| crm_core::Error::io(path.display().to_string(), e))?.len();
+    let len = f
+        .metadata()
+        .map_err(|e| crm_core::Error::io(path.display().to_string(), e))?
+        .len();
     // Cheap pre-check: nothing DAT-matchable can be shorter than a 512-byte
     // sector, and empty files are extremely common junk.
     if len == 0 {
@@ -82,6 +85,12 @@ fn hex(bytes: &[u8]) -> String {
     s
 }
 
+/// Hash bytes already in memory — used by tests and by archive members once
+/// extraction lands, where a file on disk never exists.
+pub fn from_bytes(bytes: &[u8]) -> Result<Hashes> {
+    Hashes::digest(bytes).map_err(|e| crm_core::Error::io("hash", e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,7 +101,10 @@ mod tests {
     fn known_answers_for_abc() {
         let h = Hashes::digest(&b"abc"[..]).unwrap();
         assert_eq!(h.crc32, Some(0x3524_41c2));
-        assert_eq!(h.sha1.as_deref(), Some("a9993e364706816aba3e25717850c26c9cd0d89d"));
+        assert_eq!(
+            h.sha1.as_deref(),
+            Some("a9993e364706816aba3e25717850c26c9cd0d89d")
+        );
         assert_eq!(h.md5.as_deref(), Some("900150983cd24fb0d6963f7d28e17f72"));
     }
 
@@ -100,7 +112,10 @@ mod tests {
     fn empty_input_has_the_documented_empty_digests() {
         let h = Hashes::digest(&[][..]).unwrap();
         assert_eq!(h.crc32, Some(0));
-        assert_eq!(h.sha1.as_deref(), Some("da39a3ee5e6b4b0d3255bfef95601890afd80709"));
+        assert_eq!(
+            h.sha1.as_deref(),
+            Some("da39a3ee5e6b4b0d3255bfef95601890afd80709")
+        );
         assert_eq!(h.md5.as_deref(), Some("d41d8cd98f00b204e9800998ecf8427e"));
     }
 
@@ -123,7 +138,11 @@ mod tests {
         // not depend on read boundaries.
         let data: Vec<u8> = (0..(1 << 20)).map(|i| (i % 251) as u8).collect();
         let one = Hashes::digest(&data[..]).unwrap();
-        let streamed = Hashes::digest(Chunked { inner: std::io::Cursor::new(data), n: 7 }).unwrap();
+        let streamed = Hashes::digest(Chunked {
+            inner: std::io::Cursor::new(data),
+            n: 7,
+        })
+        .unwrap();
         assert_eq!(one, streamed);
     }
 
@@ -133,7 +152,10 @@ mod tests {
         let mut cursor = std::io::Cursor::new(data);
         // "payload" starts at byte 12 of "HEADERHEADERpayload".
         let h = at(&mut cursor, 12, 7).unwrap();
-        assert_eq!(h.sha1.as_deref(), Hashes::digest(&b"payload"[..]).unwrap().sha1.as_deref());
+        assert_eq!(
+            h.sha1.as_deref(),
+            Hashes::digest(&b"payload"[..]).unwrap().sha1.as_deref()
+        );
     }
 
     #[test]
@@ -145,6 +167,9 @@ mod tests {
 
         let empty = dir.path().join("empty.bin");
         std::fs::write(&empty, b"").unwrap();
-        assert_eq!(file(&empty).unwrap().md5.as_deref(), Some("d41d8cd98f00b204e9800998ecf8427e"));
+        assert_eq!(
+            file(&empty).unwrap().md5.as_deref(),
+            Some("d41d8cd98f00b204e9800998ecf8427e")
+        );
     }
 }

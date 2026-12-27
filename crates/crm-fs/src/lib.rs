@@ -1,16 +1,27 @@
-//! Filesystem layer: discovery, and (from milestone 3) the journaled executor,
-//! quarantine and scratch management.
+//! Filesystem layer: the safety core.
 //!
-//! This crate becomes the safety core (docs/02-architecture.md §Execution
-//! engine): journal `*.jsonl`, stage in scratch, write `<name>.crm-tmp-<run>`,
-//! fsync, verify destination hash, atomic rename, and only then release the
-//! original.
+//! Discovery ([`walk`]) and the executor. The executor is the only code in the
+//! tool that writes to the library, and it follows docs/02 §Execution engine
+//! exactly: journal the intent, stage to a temp name on the destination
+//! filesystem, fsync, **re-hash and verify** (SR-5), atomic rename, fsync the
+//! directory, and only then release the original into [`quarantine`].
 //!
-//! What exists now is [`walk`]: policy-free discovery for the scan pipeline.
-//! Nothing here writes anything yet.
+//! Modules:
+//!
+//! * [`walk`] — policy-free recursive discovery.
+//! * [`prepare`] — candidates → [`crm_core::plan::Plan`] (collision checks).
+//! * [`execute`] — the journaled writer.
+//! * [`journal`] — append-only JSONL record of each run.
+//! * [`quarantine`] — where "removed" files go (never deleted).
 
 #![forbid(unsafe_code)]
 
+pub mod execute;
+pub mod journal;
+pub mod prepare;
+pub mod quarantine;
 pub mod walk;
 
+pub use execute::{apply, needs_confirmation, recover, Report};
+pub use prepare::build;
 pub use walk::{walk, WalkError, Walked};

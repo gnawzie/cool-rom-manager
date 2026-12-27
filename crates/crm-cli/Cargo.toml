@@ -19,3 +19,5 @@ crm-identify = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+zip = { workspace = true }
+sevenz-rust = { workspace = true }

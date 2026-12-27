@@ -5,6 +5,8 @@
 //!   official (P/C), OpenGood, Redump, TOSEC.
 //! * **CLRMamePro text** — `clrmamepro ( … )` / `game ( … rom ( … ) )` —
 //!   libretro-database mirrors.
+//! * **`.rdb`** — the binary libretro-database format (MessagePack entries,
+//!   raw-byte hashes), as installed by distro packages.
 //!
 //! Parsing rules learned from real files (poc/README.md §"Parser gotchas"), all
 //! of which have a test in this crate:
@@ -21,11 +23,13 @@ pub mod cmpro;
 pub mod fields;
 pub mod logiqx;
 pub mod naming;
+pub mod rdb;
 pub mod sniff;
 
 pub use cmpro::parse_cmpro;
 pub use logiqx::parse_logiqx;
 pub use naming::{annotate, parse as parse_name};
+pub use rdb::parse_rdb;
 
 use crm_core::Result;
 
@@ -38,9 +42,10 @@ pub fn load<R: std::io::Read>(r: R, group: crm_core::dat::DatGroup) -> Result<cr
     match sniff::Format::of(&bytes) {
         sniff::Format::LogiqxXml => logiqx::parse_logiqx(bytes.as_slice(), group),
         sniff::Format::CmproText => cmpro::parse_cmpro(bytes.as_slice(), group),
+        sniff::Format::Rdb => rdb::parse_rdb(bytes.as_slice(), group),
         sniff::Format::Unknown => Err(crm_core::Error::Dat {
             path: None,
-            reason: "unrecognized DAT format (expected Logiqx XML or CLRMamePro text)".into(),
+            reason: "unrecognized DAT format (expected Logiqx XML, CLRMamePro text or .rdb)".into(),
         }),
     }
 }
@@ -49,7 +54,7 @@ pub fn load<R: std::io::Read>(r: R, group: crm_core::dat::DatGroup) -> Result<cr
 mod tests {
     use crm_core::dat::DatGroup;
 
-    use crate::{cmpro::parse_cmpro, load, logiqx::parse_logiqx};
+    use crate::{cmpro::parse_cmpro, load, logiqx::parse_logiqx, rdb::parse_rdb};
 
     /// A No-Intro-style P/C DAT: parent + clone, a known-bad dump, a nodump
     /// entry, and a name containing parentheses.
@@ -110,13 +115,22 @@ game (
     #[test]
     fn parses_logiqx_pc_dat() {
         let dat = parse_logiqx(PC_XML.as_bytes(), DatGroup::NoIntro).unwrap();
-        assert_eq!(dat.set.name, "Nintendo - Super Nintendo Entertainment System");
+        assert_eq!(
+            dat.set.name,
+            "Nintendo - Super Nintendo Entertainment System"
+        );
         assert_eq!(dat.set.version.as_deref(), Some("20240317-070131"));
         assert_eq!(dat.releases.len(), 5);
 
         let clone = &dat.releases[1];
-        assert_eq!(clone.parent_name.as_deref(), Some("Super Metroid (USA, Europe)"));
-        assert_eq!(dat.parent_links(), vec![(crm_core::dat::ReleaseId(1), crm_core::dat::ReleaseId(0))]);
+        assert_eq!(
+            clone.parent_name.as_deref(),
+            Some("Super Metroid (USA, Europe)")
+        );
+        assert_eq!(
+            dat.parent_links(),
+            vec![(crm_core::dat::ReleaseId(1), crm_core::dat::ReleaseId(0))]
+        );
 
         // Empty-string hashes are "absent", not "" keys.
         let bad = &dat.releases[2];
@@ -127,7 +141,10 @@ game (
         // nodump: no hashes, still present and reported.
         assert_eq!(dat.unhashable_count(), 1);
 
-        assert_eq!(dat.releases[4].components[0].name, "Tourpa (USA) (v1.1) (Unl).sfc");
+        assert_eq!(
+            dat.releases[4].components[0].name,
+            "Tourpa (USA) (v1.1) (Unl).sfc"
+        );
     }
 
     #[test]
@@ -136,7 +153,10 @@ game (
         assert_eq!(dat.set.name, "Nintendo - Atari - 2600");
         assert_eq!(dat.releases.len(), 3);
         assert_eq!(dat.releases[0].components[0].crc32, Some(1));
-        assert_eq!(dat.releases[0].components[0].sha1.as_deref(), Some("4444444444444444444444444444444444444444"));
+        assert_eq!(
+            dat.releases[0].components[0].sha1.as_deref(),
+            Some("4444444444444444444444444444444444444444")
+        );
 
         // Multi-component release keeps both components and both roles' order.
         let multi = &dat.releases[2];
@@ -154,8 +174,30 @@ game (
     }
 
     #[test]
+    fn sniff_picks_rdb() {
+        // Built by rdb's own tests would be circular; a bare header with an
+        // empty map entry is enough to prove the dispatch.
+        let mut bytes = b"RARCHDB\0".to_vec();
+        bytes.extend_from_slice(&[0; 8]);
+        bytes.push(0x80); // empty map
+        let dat = parse_rdb(&bytes, DatGroup::Libretro).unwrap();
+        assert!(dat.releases.is_empty());
+        assert_eq!(
+            load(bytes.as_slice(), DatGroup::Libretro)
+                .unwrap()
+                .set
+                .group,
+            DatGroup::Libretro
+        );
+    }
+
+    #[test]
     fn garbage_is_an_error_not_a_panic() {
-        let err = load(b"this is not a dat at all\n".as_slice(), DatGroup::Custom("x".into())).unwrap_err();
+        let err = load(
+            b"this is not a dat at all\n".as_slice(),
+            DatGroup::Custom("x".into()),
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("unrecognized"), "{err}");
     }
 }
