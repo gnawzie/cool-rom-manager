@@ -35,6 +35,11 @@ enum Command {
         #[command(subcommand)]
         command: DatCommand,
     },
+    /// Fetch artwork (libretro-thumbnails).
+    Art {
+        #[command(subcommand)]
+        command: ArtCommand,
+    },
     /// Scan a directory and report what matches the given DAT(s). Read-only.
     Scan {
         path: std::path::PathBuf,
@@ -289,6 +294,31 @@ enum Command {
 }
 
 #[derive(Subcommand)]
+enum ArtCommand {
+    /// Fetch artwork for a DAT's entries from libretro-thumbnails and
+    /// store it under <library>/<system>/artwork/.
+    Fetch {
+        /// Official system name, e.g.
+        /// "Nintendo - Super Nintendo Entertainment System".
+        #[arg(long)]
+        system: String,
+        /// DAT whose entry names drive the lookup.
+        #[arg(long)]
+        dat: std::path::PathBuf,
+        /// DAT group of --dat.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Kinds to fetch: box, logo, screenshot, title (repeatable).
+        /// Defaults to all four.
+        #[arg(long = "kind")]
+        kinds: Vec<String>,
+        /// Library root. Defaults to the current directory.
+        #[arg(long)]
+        library: Option<std::path::PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
 enum DatCommand {
     /// Summarize a DAT: group, name, version, release count, hash coverage.
     Info {
@@ -382,6 +412,16 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             config.as_deref(),
             collection.as_deref(),
         ),
+        Command::Art {
+            command:
+                ArtCommand::Fetch {
+                    system,
+                    dat,
+                    group,
+                    kinds,
+                    library,
+                },
+        } => commands::art_fetch(&system, &dat, &group, &kinds, library.as_deref()),
         Command::Scan {
             path,
             dat,

@@ -503,6 +503,58 @@ pub fn convert(
     Ok(())
 }
 
+/// `crm art fetch`: artwork for a DAT's entries from libretro-thumbnails.
+/// Entry names drive the lookup; files land in
+/// `<library>/<system>/artwork/{box,logo,screenshot,title}/`.
+pub fn art_fetch(
+    system: &str,
+    dat: &Path,
+    group: &str,
+    kinds: &[String],
+    library: Option<&Path>,
+) -> anyhow::Result<()> {
+    let kinds: Vec<crm_providers::art::ArtKind> = if kinds.is_empty() {
+        crm_providers::art::ArtKind::all().to_vec()
+    } else {
+        kinds
+            .iter()
+            .map(|k| {
+                crm_providers::art::ArtKind::parse(k).ok_or_else(|| {
+                    anyhow::anyhow!("unknown --kind {k:?} (box, logo, screenshot, title)")
+                })
+            })
+            .collect::<Result<_, _>>()?
+    };
+    let file = std::fs::File::open(dat).map_err(|e| anyhow::anyhow!("{}: {e}", dat.display()))?;
+    let parsed = crm_dat::load(file, group_of(group))
+        .map_err(|e| anyhow::anyhow!("{}: {e}", dat.display()))?;
+    let names: Vec<String> = parsed.releases.iter().map(|r| r.name.clone()).collect();
+    let slug: String = system
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c } else { '-' })
+        .collect::<String>()
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-");
+    let art_dir = library
+        .unwrap_or_else(|| Path::new("."))
+        .join(&slug)
+        .join("artwork");
+    let repo = crm_providers::art::repo_for(system);
+    let report = crm_providers::art::fetch_art(&repo, &names, &kinds, &art_dir)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "{repo}: {} fetched, {} cached, {} missing ({} entries)",
+        report.fetched.len(),
+        report.cached.len(),
+        report.missing.len(),
+        names.len()
+    );
+    Ok(())
+}
+
 /// `crm dat update`: fetch a DAT from Redump or the libretro-database
 /// mirror and install it in the dats directory (docs/03 §9). The fetched
 /// DAT is parsed before install; a stale one is refused and the previous

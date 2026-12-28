@@ -14,6 +14,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod art;
+
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
