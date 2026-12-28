@@ -5,6 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+crm-archive = { workspace = true }
 crm-core = { workspace = true }
 crm-hash = { workspace = true }
 crm-identify = { workspace = true }

@@ -343,6 +343,68 @@ pub fn verify(
     }
 }
 
+/// `crm export`: project the system's library into a fresh directory,
+/// filtered and one version per game. DATs resolve exactly as `scan` /
+/// `import` / `verify` do, via [`resolve_dats`]; the library comes from
+/// `--library` or the config. Export reads only the system directory —
+/// never quarantine (FR-EXP-4).
+#[allow(clippy::too_many_arguments)]
+pub fn export(
+    dat: &Path,
+    group: &str,
+    legacy_dat: Option<(&Path, &str)>,
+    system: &str,
+    library: &Path,
+    dest: &Path,
+    filter: crm_store::export::Filter,
+    prefs: crm_store::export::Preferences,
+    dry_run: bool,
+    jobs: usize,
+) -> anyhow::Result<()> {
+    let primary = load_dat(dat, group)?;
+    let legacy = match legacy_dat {
+        Some((p, g)) => Some(load_dat(p, g)?),
+        None => None,
+    };
+    let layout = Layout::new(library, system);
+    let system_dir = layout.system_dir();
+    if !system_dir.is_dir() {
+        return Err(anyhow::anyhow!(
+            "no library directory for system {system:?}: {} (import first?)",
+            system_dir.display()
+        ));
+    }
+    let collected = crm_identify::collect(&system_dir, &crm_identify::Options { jobs })?;
+    let report = crm_store::export::export(
+        &collected,
+        &primary,
+        legacy.as_ref(),
+        &filter,
+        &prefs,
+        dest,
+        dry_run,
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "export {}/{} -> {}",
+        library.display(),
+        system,
+        dest.display()
+    );
+    for path in &report.written {
+        println!("  {}", path.display());
+    }
+    for title in &report.skipped {
+        println!("  skipped (no version matches): {title}");
+    }
+    println!(
+        "  {} file(s){}",
+        report.written.len(),
+        if dry_run { " (dry run)" } else { "" }
+    );
+    Ok(())
+}
+
 /// Parse `--mode`: `copy` (the default) or `move`. Anything else is a loud
 /// error rather than a silent fallthrough to copy.
 pub fn parse_mode(s: &str) -> anyhow::Result<SourceMode> {

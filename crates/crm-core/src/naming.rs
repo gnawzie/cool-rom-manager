@@ -72,6 +72,41 @@ pub enum Region {
 }
 
 impl Region {
+    /// Parse a region token as written in a DAT or a `--region` flag.
+    /// Case-insensitive; anything unrecognized becomes [`Region::Other`]
+    /// verbatim rather than being dropped.
+    pub fn parse(s: &str) -> Region {
+        let lower = s.trim().to_ascii_lowercase();
+        let known = [
+            ("usa", Region::Usa),
+            ("japan", Region::Japan),
+            ("europe", Region::Europe),
+            ("world", Region::World),
+            ("uk", Region::Uk),
+            ("australia", Region::Australia),
+            ("canada", Region::Canada),
+            ("asia", Region::Asia),
+            ("korea", Region::Korea),
+            ("china", Region::China),
+            ("sweden", Region::Sweden),
+            ("finland", Region::Finland),
+            ("netherlands", Region::Netherlands),
+            ("germany", Region::Germany),
+            ("france", Region::France),
+            ("spain", Region::Spain),
+            ("italy", Region::Italy),
+            ("poland", Region::Poland),
+            ("russia", Region::Russia),
+            ("portugal", Region::Portugal),
+            ("brazil", Region::Brazil),
+        ];
+        known
+            .into_iter()
+            .find(|(token, _)| *token == lower)
+            .map(|(_, region)| region)
+            .unwrap_or_else(|| Region::Other(s.trim().to_string()))
+    }
+
     pub fn as_str(&self) -> &str {
         match self {
             Region::Usa => "USA",
@@ -112,9 +147,9 @@ impl Lang {
     /// region/marker fields, not languages, and accepting "any two letters" as
     /// a language would misfile them and corrupt export filters.
     pub const CODES: &'static [&'static str] = &[
-        "en", "fr", "de", "es", "it", "ja", "ko", "zh", "ru", "pl", "pt", "sv", "fi", "no",
-        "da", "nl", "el", "tr", "cs", "hu", "ro", "bg", "hr", "sr", "sl", "sk", "lt", "lv",
-        "et", "vi", "th", "id", "ms", "he", "ar", "hi",
+        "en", "fr", "de", "es", "it", "ja", "ko", "zh", "ru", "pl", "pt", "sv", "fi", "no", "da",
+        "nl", "el", "tr", "cs", "hu", "ro", "bg", "hr", "sr", "sl", "sk", "lt", "lv", "et", "vi",
+        "th", "id", "ms", "he", "ar", "hi",
     ];
 
     /// Accepts a known 2-letter code, or a 3-letter bibliographic form of one
@@ -123,7 +158,10 @@ impl Lang {
     pub fn parse(s: &str) -> Option<Lang> {
         let s = s.trim().to_ascii_lowercase();
         let ok = Lang::CODES.contains(&s.as_str())
-            || matches!(s.as_str(), "eng" | "jpn" | "deu" | "fra" | "spa" | "ita" | "nld" | "swe");
+            || matches!(
+                s.as_str(),
+                "eng" | "jpn" | "deu" | "fra" | "spa" | "ita" | "nld" | "swe"
+            );
         ok.then_some(Lang(s))
     }
 

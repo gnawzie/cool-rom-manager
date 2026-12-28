@@ -162,10 +162,65 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
-    /// Export a filtered subset for an emulator (not implemented yet).
+    /// Export a filtered subset for an emulator: one version per game
+    /// (1G1R) into a fresh directory. DATs resolve from the config when
+    /// --dat is omitted.
     Export {
+        /// System directory name under the library, e.g. `snes`.
+        #[arg(long)]
         system: String,
-        target: std::path::PathBuf,
+        /// Export target: a new or empty directory.
+        #[arg(long)]
+        dest: std::path::PathBuf,
+        /// Primary DAT. When omitted, taken from the config's `primary`
+        /// for --system.
+        #[arg(long)]
+        dat: Option<std::path::PathBuf>,
+        /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Legacy GoodTools DAT, consulted only when the primary misses.
+        /// When omitted, taken from the config's enabled legacy tier.
+        #[arg(long)]
+        legacy_dat: Option<std::path::PathBuf>,
+        /// DAT group of --legacy-dat.
+        #[arg(long, default_value = "goodtools")]
+        legacy_group: String,
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+        /// Library root. Defaults to the config's `general.library`
+        /// (resolved against the config file), else `<collection>/library`
+        /// when `--collection` is given.
+        #[arg(long)]
+        library: Option<std::path::PathBuf>,
+        /// Keep only releases with this region (repeatable). Default: all.
+        #[arg(long)]
+        region: Vec<String>,
+        /// Keep only releases declaring this language (repeatable).
+        /// Releases with no declared language are kept. Default: all.
+        #[arg(long)]
+        lang: Vec<String>,
+        /// Drop releases with this devstatus (repeatable): prototype,
+        /// beta, demo, sample, aftermarket, unlicensed, pirate.
+        /// Default: prototype, beta.
+        #[arg(long)]
+        exclude: Vec<String>,
+        /// Include BIOS entries.
+        #[arg(long)]
+        include_bios: bool,
+        /// Drop bad-dump (`[b]`) releases.
+        #[arg(long)]
+        trusted_only: bool,
+        /// Exclude legacy-tier (GoodTools) releases.
+        #[arg(long)]
+        no_goodtools: bool,
+        /// Print the plan without writing anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Number of parallel hashing workers. 0 = auto.
+        #[arg(long)]
+        jobs: Option<usize>,
     },
 }
 
@@ -195,6 +250,21 @@ fn main() -> std::process::ExitCode {
             eprintln!("crm: {e:#}");
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+fn parse_devstatus(s: &str) -> Option<crm_core::naming::Devstatus> {
+    use crm_core::naming::Devstatus;
+    match s.to_ascii_lowercase().as_str() {
+        "retail" => Some(Devstatus::Retail),
+        "prototype" | "proto" => Some(Devstatus::Proto),
+        "beta" => Some(Devstatus::Beta),
+        "demo" => Some(Devstatus::Demo),
+        "sample" => Some(Devstatus::Sample),
+        "aftermarket" => Some(Devstatus::Aftermarket),
+        "unlicensed" => Some(Devstatus::Unlicensed),
+        "pirate" => Some(Devstatus::Pirate),
+        _ => None,
     }
 }
 
@@ -284,7 +354,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             config_dir.join(library)
                         }
                     }
-                    None => match collection.map(|c| c.join("library")) {
+                    None => match collection.clone().map(|c| c.join("library")) {
                         Some(library) => library,
                         None => {
                             return Err(anyhow::anyhow!(
@@ -308,6 +378,114 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             )
         }
         Command::Sources { config } => commands::sources(config.as_deref(), collection.as_deref()),
+        Command::Export {
+            system,
+            dest,
+            dat,
+            group,
+            legacy_dat,
+            legacy_group,
+            config,
+            library,
+            region,
+            lang,
+            exclude,
+            include_bios,
+            trusted_only,
+            no_goodtools,
+            dry_run,
+            jobs,
+        } => {
+            let ((dat, group), legacy) = commands::resolve_dats(
+                dat,
+                &group,
+                legacy_dat.map(|p| (p, legacy_group)),
+                Some(&system),
+                config.as_deref(),
+                collection.as_deref(),
+            )?;
+            let library = match library {
+                Some(library) => library,
+                None => match commands::config_or_none(config.as_deref(), collection.as_deref())? {
+                    Some((cfg, config_dir)) => {
+                        let library = cfg.general.library;
+                        if library.is_absolute() {
+                            library
+                        } else {
+                            config_dir.join(library)
+                        }
+                    }
+                    None => match collection.clone().map(|c| c.join("library")) {
+                        Some(library) => library,
+                        None => {
+                            return Err(anyhow::anyhow!(
+                                "--library is required (or pass --collection) for crm export"
+                            ));
+                        }
+                    },
+                },
+            };
+            let mut filter = crm_store::export::Filter {
+                regions: region
+                    .iter()
+                    .map(|r| crm_core::naming::Region::parse(r))
+                    .collect(),
+                langs: lang
+                    .iter()
+                    .filter_map(|l| crm_core::naming::Lang::parse(l))
+                    .collect(),
+                exclude: exclude
+                    .iter()
+                    .filter_map(|e| parse_devstatus(e))
+                    .chain([
+                        crm_core::naming::Devstatus::Proto,
+                        crm_core::naming::Devstatus::Beta,
+                    ])
+                    .collect::<Vec<_>>(),
+                include_bios,
+                trusted_only,
+                goodtools: !no_goodtools,
+            };
+            if exclude.is_empty() {
+                // No explicit --exclude: fall back to the config's list.
+                if let Some((cfg, _)) =
+                    commands::config_or_none(config.as_deref(), collection.as_deref())?
+                {
+                    filter.exclude = cfg
+                        .export
+                        .exclude
+                        .iter()
+                        .filter_map(|e| parse_devstatus(e))
+                        .collect();
+                    filter.include_bios = cfg.export.include_bios;
+                }
+            }
+            let mut prefs = crm_store::export::Preferences::default();
+            if let Some((cfg, _)) =
+                commands::config_or_none(config.as_deref(), collection.as_deref())?
+            {
+                if !cfg.export.region_priority.is_empty() {
+                    prefs.region_priority = cfg
+                        .export
+                        .region_priority
+                        .iter()
+                        .map(|r| crm_core::naming::Region::parse(r))
+                        .collect();
+                }
+            }
+            commands::export(
+                &dat,
+                &group,
+                legacy.as_ref().map(|(p, g)| (p.as_path(), g.as_str())),
+                &system,
+                &library,
+                &dest,
+                filter,
+                prefs,
+                dry_run,
+                jobs.unwrap_or_else(default_jobs),
+            )
+        }
         Command::Verify {
             system,
             dat,
@@ -357,18 +535,6 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 strict,
                 jobs.unwrap_or_else(default_jobs),
             )
-        }
-        not_yet => {
-            let name = match not_yet {
-                Command::Scan { .. } => "crm scan",
-                Command::Import { .. } => unreachable!(),
-                Command::Sources { .. } => unreachable!(),
-                Command::Verify { .. } => unreachable!(),
-                Command::Export { .. } => "crm export",
-                Command::Dat { .. } => unreachable!(),
-            };
-            // Stubs fail loudly and cleanly instead of pretending to work.
-            Err(crm_core::Error::not_implemented(name).into())
         }
     }
 }
