@@ -28,6 +28,8 @@ pub struct Config {
     #[serde(default)]
     pub export: ExportConfig,
     #[serde(default)]
+    pub convert: ConvertConfig,
+    #[serde(default)]
     pub art: ArtConfig,
 }
 
@@ -137,6 +139,14 @@ fn default_legacy_group() -> String {
 
 fn default_true() -> bool {
     true
+}
+
+/// Conversion tool locations (FR-CONV-2). Unset means "find on PATH".
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ConvertConfig {
+    pub chdman: Option<PathBuf>,
+    pub dolphin_tool: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

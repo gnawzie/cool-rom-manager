@@ -15,6 +15,7 @@ crm-dat = { path = "crates/crm-dat", version = "0.0.0" }
 crm-hash = { path = "crates/crm-hash", version = "0.0.0" }
 crm-identify = { path = "crates/crm-identify", version = "0.0.0" }
 crm-archive = { path = "crates/crm-archive", version = "0.0.0" }
+crm-convert = { path = "crates/crm-convert", version = "0.0.0" }
 crm-fs = { path = "crates/crm-fs", version = "0.0.0" }
 crm-store = { path = "crates/crm-store", version = "0.0.0" }
 crm-tools = { path = "crates/crm-tools", version = "0.0.0" }

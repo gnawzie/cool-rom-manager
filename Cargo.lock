@@ -290,6 +290,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "crm-convert",
  "crm-core",
  "crm-dat",
  "crm-fs",
@@ -298,6 +299,15 @@ dependencies = [
  "sevenz-rust",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "crm-convert"
+version = "0.0.0"
+dependencies = [
+ "crm-core",
+ "crm-hash",
+ "tempfile",
 ]
 
 [[package]]

@@ -452,6 +452,57 @@ pub fn merge(
     Ok(())
 }
 
+/// `crm convert`: convert one disk image to CHD (chdman) or RVZ
+/// (dolphin-tool). Tool locations come from `--chdman`/`--dolphin-tool`,
+/// else `[convert]` in the config, else PATH. The conversion runs in the
+/// scratch dir and is verified before it is renamed into place; the
+/// source is left untouched (releasing it is import's quarantine job).
+#[allow(clippy::too_many_arguments)]
+pub fn convert(
+    source: &Path,
+    dest: &Path,
+    target: crm_convert::Target,
+    kind: Option<crm_convert::ChdKind>,
+    tool_override: Option<&Path>,
+    config: Option<&Path>,
+    collection: Option<&Path>,
+    scratch: Option<&Path>,
+) -> anyhow::Result<()> {
+    let configured = match config_or_none(config, collection)? {
+        Some((cfg, _)) => match target {
+            crm_convert::Target::Chd => cfg.convert.chdman,
+            crm_convert::Target::Rvz => cfg.convert.dolphin_tool,
+        },
+        None => None,
+    };
+    let tool = crm_convert::find_tool(target.tool_name(), tool_override.or(configured.as_deref()))
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "{} not found (looked in the configured path, then PATH) — install it or set [convert] in the config",
+                target.tool_name()
+            )
+        })?;
+    let scratch = scratch
+        .map(Path::to_path_buf)
+        .unwrap_or_else(std::env::temp_dir);
+    let out = crm_convert::convert(
+        source,
+        dest,
+        target,
+        kind.unwrap_or_else(|| crm_convert::ChdKind::for_path(source)),
+        &tool,
+        &scratch,
+    )
+    .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "converted {} -> {} (via {})",
+        source.display(),
+        out.display(),
+        tool.path.display()
+    );
+    Ok(())
+}
+
 /// Parse `--mode`: `copy` (the default) or `move`. Anything else is a loud
 /// error rather than a silent fallthrough to copy.
 pub fn parse_mode(s: &str) -> anyhow::Result<SourceMode> {

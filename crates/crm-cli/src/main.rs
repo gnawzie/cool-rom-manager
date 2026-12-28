@@ -162,6 +162,34 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
+    /// Convert one disk image to CHD (chdman) or RVZ (dolphin-tool).
+    /// The source is left untouched; the result is verified before it
+    /// is renamed into place. Lossy inputs (.ciso/.cso/.wbfs) are refused.
+    Convert {
+        /// Source disk image.
+        source: std::path::PathBuf,
+        /// Destination file (must not exist yet).
+        #[arg(long)]
+        dest: std::path::PathBuf,
+        /// Target format: chd | rvz.
+        #[arg(long)]
+        to: String,
+        /// CHD input class: cd | dvd | raw (default by extension).
+        #[arg(long)]
+        kind: Option<String>,
+        /// Explicit chdman path (else [convert].chdman, else PATH).
+        #[arg(long)]
+        chdman: Option<std::path::PathBuf>,
+        /// Explicit dolphin-tool path (else [convert].dolphin_tool, else PATH).
+        #[arg(long)]
+        dolphin_tool: Option<std::path::PathBuf>,
+        /// Scratch dir for the unverified conversion (default: $TMPDIR).
+        #[arg(long)]
+        scratch: Option<std::path::PathBuf>,
+        /// Config file (for [convert] tool locations).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+    },
     /// Repack multi-version titles into one `<title>.zip` container each
     /// (FR-LIB-3). Originals are re-hashed, then released to quarantine
     /// — never deleted. DATs resolve from the config when --dat is omitted.
@@ -570,6 +598,40 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 &library,
                 strict,
                 jobs.unwrap_or_else(default_jobs),
+            )
+        }
+        Command::Convert {
+            source,
+            dest,
+            to,
+            kind,
+            chdman,
+            dolphin_tool,
+            scratch,
+            config,
+        } => {
+            let target = crm_convert::Target::parse(&to)
+                .ok_or_else(|| anyhow::anyhow!("--to must be chd or rvz, got {to:?}"))?;
+            let kind =
+                match kind {
+                    Some(k) => Some(crm_convert::ChdKind::parse(&k).ok_or_else(|| {
+                        anyhow::anyhow!("--kind must be cd, dvd or raw, got {k:?}")
+                    })?),
+                    None => None,
+                };
+            let override_ = match target {
+                crm_convert::Target::Chd => chdman,
+                crm_convert::Target::Rvz => dolphin_tool,
+            };
+            commands::convert(
+                &source,
+                &dest,
+                target,
+                kind,
+                override_.as_deref(),
+                config.as_deref(),
+                collection.as_deref(),
+                scratch.as_deref(),
             )
         }
         Command::Merge {
