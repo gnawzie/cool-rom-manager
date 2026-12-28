@@ -6,7 +6,14 @@ rust-version.workspace = true
 
 [dependencies]
 crm-archive = { workspace = true }
+crm-dat = { workspace = true }
+crm-fs = { workspace = true }
 crm-core = { workspace = true }
 crm-hash = { workspace = true }
 crm-identify = { workspace = true }
 thiserror = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+crm-dat = { workspace = true }
+tempfile = { workspace = true }

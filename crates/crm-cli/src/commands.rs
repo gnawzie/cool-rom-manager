@@ -405,6 +405,53 @@ pub fn export(
     Ok(())
 }
 
+/// `crm merge`: repack multi-version titles in the system's library
+/// directory into one `<title>.zip` each (FR-LIB-3). Containers are
+/// re-hashed before originals are released into quarantine (never
+/// deleted). DATs resolve exactly as `scan`/`import`/`verify` do.
+#[allow(clippy::too_many_arguments)]
+pub fn merge(
+    dat: &Path,
+    group: &str,
+    legacy_dat: Option<(&Path, &str)>,
+    system: &str,
+    library: &Path,
+    dry_run: bool,
+    jobs: usize,
+) -> anyhow::Result<()> {
+    let primary = load_dat(dat, group)?;
+    let legacy = match legacy_dat {
+        Some((p, g)) => Some(load_dat(p, g)?),
+        None => None,
+    };
+    let layout = Layout::new(library, system);
+    let system_dir = layout.system_dir();
+    if !system_dir.is_dir() {
+        return Err(anyhow::anyhow!(
+            "no library directory for system {system:?}: {} (import first?)",
+            system_dir.display()
+        ));
+    }
+    let collected = crm_identify::collect(&system_dir, &crm_identify::Options { jobs })?;
+    let report =
+        crm_store::merge::merge_system(&collected, &primary, legacy.as_ref(), library, dry_run)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!("merge {}/{} (merge = true)", library.display(), system);
+    for path in &report.merged {
+        println!("  merged -> {}", path.display());
+    }
+    for path in &report.quarantined {
+        println!("  quarantined {}", path.display());
+    }
+    println!(
+        "  {} container(s), {} singleton file(s) left loose{}",
+        report.merged.len(),
+        report.singletons,
+        if dry_run { " (dry run)" } else { "" }
+    );
+    Ok(())
+}
+
 /// Parse `--mode`: `copy` (the default) or `move`. Anything else is a loud
 /// error rather than a silent fallthrough to copy.
 pub fn parse_mode(s: &str) -> anyhow::Result<SourceMode> {

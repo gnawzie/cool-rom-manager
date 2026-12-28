@@ -9,4 +9,5 @@
 #![forbid(unsafe_code)]
 
 pub mod export;
+pub mod merge;
 pub mod verify;

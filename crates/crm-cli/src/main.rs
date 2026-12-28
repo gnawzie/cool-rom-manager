@@ -162,6 +162,42 @@ enum Command {
         #[arg(long)]
         jobs: Option<usize>,
     },
+    /// Repack multi-version titles into one `<title>.zip` container each
+    /// (FR-LIB-3). Originals are re-hashed, then released to quarantine
+    /// — never deleted. DATs resolve from the config when --dat is omitted.
+    Merge {
+        /// System directory name under the library, e.g. `snes`.
+        #[arg(long)]
+        system: String,
+        /// Primary DAT. When omitted, taken from the config's `primary`
+        /// for --system.
+        #[arg(long)]
+        dat: Option<std::path::PathBuf>,
+        /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Legacy GoodTools DAT, consulted only when the primary misses.
+        /// When omitted, taken from the config's enabled legacy tier.
+        #[arg(long)]
+        legacy_dat: Option<std::path::PathBuf>,
+        /// DAT group of --legacy-dat.
+        #[arg(long, default_value = "goodtools")]
+        legacy_group: String,
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+        /// Library root. Defaults to the config's `general.library`
+        /// (resolved against the config file), else `<collection>/library`
+        /// when `--collection` is given.
+        #[arg(long)]
+        library: Option<std::path::PathBuf>,
+        /// Print the plan without writing anything.
+        #[arg(long)]
+        dry_run: bool,
+        /// Number of parallel hashing workers. 0 = auto.
+        #[arg(long)]
+        jobs: Option<usize>,
+    },
     /// Export a filtered subset for an emulator: one version per game
     /// (1G1R) into a fresh directory. DATs resolve from the config when
     /// --dat is omitted.
@@ -533,6 +569,56 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 &system,
                 &library,
                 strict,
+                jobs.unwrap_or_else(default_jobs),
+            )
+        }
+        Command::Merge {
+            system,
+            dat,
+            group,
+            legacy_dat,
+            legacy_group,
+            config,
+            library,
+            dry_run,
+            jobs,
+        } => {
+            let ((dat, group), legacy) = commands::resolve_dats(
+                dat,
+                &group,
+                legacy_dat.map(|p| (p, legacy_group)),
+                Some(&system),
+                config.as_deref(),
+                collection.as_deref(),
+            )?;
+            let library = match library {
+                Some(library) => library,
+                None => match commands::config_or_none(config.as_deref(), collection.as_deref())? {
+                    Some((cfg, config_dir)) => {
+                        let library = cfg.general.library;
+                        if library.is_absolute() {
+                            library
+                        } else {
+                            config_dir.join(library)
+                        }
+                    }
+                    None => match collection.map(|c| c.join("library")) {
+                        Some(library) => library,
+                        None => {
+                            return Err(anyhow::anyhow!(
+                                "--library is required (or pass --collection) for crm merge"
+                            ));
+                        }
+                    },
+                },
+            };
+            commands::merge(
+                &dat,
+                &group,
+                legacy.as_ref().map(|(p, g)| (p.as_path(), g.as_str())),
+                &system,
+                &library,
+                dry_run,
                 jobs.unwrap_or_else(default_jobs),
             )
         }

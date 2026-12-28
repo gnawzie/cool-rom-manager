@@ -376,9 +376,13 @@ version = "0.0.0"
 dependencies = [
  "crm-archive",
  "crm-core",
+ "crm-dat",
+ "crm-fs",
  "crm-hash",
  "crm-identify",
+ "tempfile",
  "thiserror",
+ "zip",
 ]
 
 [[package]]
