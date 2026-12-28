@@ -7,3 +7,5 @@
 // Nothing here yet — scaffolding milestones 5-6.
 
 #![forbid(unsafe_code)]
+
+pub mod verify;

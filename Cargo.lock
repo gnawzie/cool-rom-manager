@@ -294,6 +294,7 @@ dependencies = [
  "crm-dat",
  "crm-fs",
  "crm-identify",
+ "crm-store",
  "sevenz-rust",
  "tempfile",
  "zip",
@@ -374,6 +375,8 @@ name = "crm-store"
 version = "0.0.0"
 dependencies = [
  "crm-core",
+ "crm-hash",
+ "crm-identify",
  "thiserror",
 ]
 

@@ -271,6 +271,78 @@ pub fn scan(
     Ok(())
 }
 
+/// `crm verify`: re-hash the library's system directory and re-match it
+/// against the system's DATs. Read-only — reports ok / legacy-only /
+/// mismatched / unknown / missing and fails (non-zero) on anything but a
+/// clean report. DATs resolve exactly as `scan`/`import` do, via
+/// [`resolve_dats`].
+///
+/// `strict` refuses legacy-only files too: every file must match the
+/// primary DAT.
+#[allow(clippy::too_many_arguments)]
+pub fn verify(
+    dat: &Path,
+    group: &str,
+    legacy_dat: Option<(&Path, &str)>,
+    system: &str,
+    library: &Path,
+    strict: bool,
+    jobs: usize,
+) -> anyhow::Result<()> {
+    let primary = load_dat(dat, group)?;
+    let legacy = match legacy_dat {
+        Some((p, g)) => Some(load_dat(p, g)?),
+        None => None,
+    };
+    let layout = Layout::new(library, system);
+    let system_dir = layout.system_dir();
+    if !system_dir.is_dir() {
+        return Err(anyhow::anyhow!(
+            "no library directory for system {system:?}: {} (import first?)",
+            system_dir.display()
+        ));
+    }
+    let collected = crm_identify::collect(&system_dir, &crm_identify::Options { jobs })?;
+    let mut report = crm_store::verify::verify(&collected.identified, &primary, legacy.as_ref());
+    report.errors = collected.errors;
+    for d in &collected.walk_errors {
+        eprintln!("crm: cannot read {}: {}", d.path.display(), d.reason);
+    }
+
+    println!(
+        "verify {}/{} against {}",
+        library.display(),
+        system,
+        dat.display()
+    );
+    println!("  ok          {}", report.ok);
+    if legacy.is_some() {
+        println!("  legacy-only {}", report.legacy_only);
+    }
+    println!("  mismatched  {}", report.mismatched.len());
+    println!("  unknown     {}", report.unknown.len());
+    println!("  missing     {}", report.missing.len());
+    for m in &report.mismatched {
+        println!("  ! {} (named {})", m.path.display(), m.claimed);
+    }
+    for path in &report.unknown {
+        println!("  ? {}", path.display());
+    }
+    for release in &report.missing {
+        println!("  - missing: {}", release.name);
+    }
+    for path in &report.errors {
+        println!("  ! cannot hash {}", path.display());
+    }
+    let clean = report.is_clean() && (!strict || report.legacy_only == 0);
+    if clean {
+        println!("  clean");
+        Ok(())
+    } else {
+        Err(anyhow::anyhow!("verify found problems"))
+    }
+}
+
 /// Parse `--mode`: `copy` (the default) or `move`. Anything else is a loud
 /// error rather than a silent fallthrough to copy.
 pub fn parse_mode(s: &str) -> anyhow::Result<SourceMode> {

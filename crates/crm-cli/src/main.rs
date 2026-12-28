@@ -126,8 +126,42 @@ enum Command {
         #[arg(long)]
         config: Option<std::path::PathBuf>,
     },
-    /// Re-verify the library against its DATs (not implemented yet).
-    Verify,
+    /// Re-verify the library against its DATs: re-hash and re-match.
+    /// Read-only; exits non-zero on mismatches, unknowns, or missing
+    /// releases. DATs resolve from the config when --dat is omitted.
+    Verify {
+        /// System directory name under the library, e.g. `snes`.
+        #[arg(long)]
+        system: String,
+        /// Primary DAT. When omitted, taken from the config's `primary`
+        /// for --system.
+        #[arg(long)]
+        dat: Option<std::path::PathBuf>,
+        /// DAT group of --dat: nointro | redump | tosec | goodtools | libretro | custom.
+        #[arg(long, default_value = "custom")]
+        group: String,
+        /// Legacy GoodTools DAT, consulted only when the primary misses.
+        /// When omitted, taken from the config's enabled legacy tier.
+        #[arg(long)]
+        legacy_dat: Option<std::path::PathBuf>,
+        /// DAT group of --legacy-dat.
+        #[arg(long, default_value = "goodtools")]
+        legacy_group: String,
+        /// Config file (default: <collection>/config.toml, else ./config.toml).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+        /// Library root. Defaults to the config's `general.library`
+        /// (resolved against the config file), else `<collection>/library`
+        /// when `--collection` is given.
+        #[arg(long)]
+        library: Option<std::path::PathBuf>,
+        /// Refuse legacy-only files: every file must match the primary DAT.
+        #[arg(long)]
+        strict: bool,
+        /// Number of parallel hashing workers. 0 = auto.
+        #[arg(long)]
+        jobs: Option<usize>,
+    },
     /// Export a filtered subset for an emulator (not implemented yet).
     Export {
         system: String,
@@ -274,12 +308,62 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             )
         }
         Command::Sources { config } => commands::sources(config.as_deref(), collection.as_deref()),
+        Command::Verify {
+            system,
+            dat,
+            group,
+            legacy_dat,
+            legacy_group,
+            config,
+            library,
+            strict,
+            jobs,
+        } => {
+            let ((dat, group), legacy) = commands::resolve_dats(
+                dat,
+                &group,
+                legacy_dat.map(|p| (p, legacy_group)),
+                Some(&system),
+                config.as_deref(),
+                collection.as_deref(),
+            )?;
+            let library = match library {
+                Some(library) => library,
+                None => match commands::config_or_none(config.as_deref(), collection.as_deref())? {
+                    Some((cfg, config_dir)) => {
+                        let library = cfg.general.library;
+                        if library.is_absolute() {
+                            library
+                        } else {
+                            config_dir.join(library)
+                        }
+                    }
+                    None => match collection.map(|c| c.join("library")) {
+                        Some(library) => library,
+                        None => {
+                            return Err(anyhow::anyhow!(
+                                "--library is required (or pass --collection) for crm verify"
+                            ));
+                        }
+                    },
+                },
+            };
+            commands::verify(
+                &dat,
+                &group,
+                legacy.as_ref().map(|(p, g)| (p.as_path(), g.as_str())),
+                &system,
+                &library,
+                strict,
+                jobs.unwrap_or_else(default_jobs),
+            )
+        }
         not_yet => {
             let name = match not_yet {
                 Command::Scan { .. } => "crm scan",
                 Command::Import { .. } => unreachable!(),
                 Command::Sources { .. } => unreachable!(),
-                Command::Verify => "crm verify",
+                Command::Verify { .. } => unreachable!(),
                 Command::Export { .. } => "crm export",
                 Command::Dat { .. } => unreachable!(),
             };

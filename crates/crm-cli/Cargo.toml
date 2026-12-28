@@ -16,6 +16,7 @@ crm-core = { workspace = true }
 crm-dat = { workspace = true }
 crm-fs = { workspace = true }
 crm-identify = { workspace = true }
+crm-store = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
