@@ -503,6 +503,56 @@ pub fn convert(
     Ok(())
 }
 
+/// `crm dat update`: fetch a DAT from Redump or the libretro-database
+/// mirror and install it in the dats directory (docs/03 §9). The fetched
+/// DAT is parsed before install; a stale one is refused and the previous
+/// file is kept as `*.dat.old`.
+pub fn dat_update(
+    redump: Option<String>,
+    libretro: Option<String>,
+    dat_dir: Option<&Path>,
+    config: Option<&Path>,
+    collection: Option<&Path>,
+) -> anyhow::Result<()> {
+    let source = match (redump, libretro) {
+        (Some(code), None) => crm_providers::Source::Redump { code },
+        (None, Some(official_name)) => crm_providers::Source::Libretro { official_name },
+        _ => {
+            return Err(anyhow::anyhow!(
+                "pass exactly one of --redump <code> or --libretro <official system name>"
+            ));
+        }
+    };
+    let dat_dir = match dat_dir {
+        Some(dir) => dir.to_path_buf(),
+        None => match config_or_none(config, collection)? {
+            Some((_, config_dir)) => config_dir.join("dats"),
+            None => {
+                return Err(anyhow::anyhow!(
+                    "--dat-dir is required (or pass --config/--collection) for crm dat update"
+                ));
+            }
+        },
+    };
+    let scratch = std::env::temp_dir().join("crm-dat-update");
+    let report =
+        crm_providers::fetch(&source, &dat_dir, &scratch).map_err(|e| anyhow::anyhow!("{e}"))?;
+    println!(
+        "installed {} ({} releases{})",
+        report.installed.display(),
+        report.releases,
+        report
+            .version
+            .as_deref()
+            .map(|v| format!(", version {v}"))
+            .unwrap_or_default()
+    );
+    if let Some(previous) = &report.previous {
+        println!("  previous kept as {}", previous.display());
+    }
+    Ok(())
+}
+
 /// Parse `--mode`: `copy` (the default) or `move`. Anything else is a loud
 /// error rather than a silent fallthrough to copy.
 pub fn parse_mode(s: &str) -> anyhow::Result<SourceMode> {

@@ -303,6 +303,24 @@ enum DatCommand {
         #[arg(long, default_value_t = 3)]
         examples: usize,
     },
+    /// Fetch a DAT from a public source and install it in the dats dir.
+    /// Redump (login-free) and the libretro-database GitHub mirror only;
+    /// No-Intro DAT-o-Matic pages are never scraped.
+    Update {
+        /// Redump system code, e.g. PSX or WII.
+        #[arg(long, conflicts_with = "libretro")]
+        redump: Option<String>,
+        /// libretro-database official system name, e.g.
+        /// "Nintendo - Super Nintendo Entertainment System".
+        #[arg(long)]
+        libretro: Option<String>,
+        /// Dats directory. Defaults to `dats/` next to the config.
+        #[arg(long)]
+        dat_dir: Option<std::path::PathBuf>,
+        /// Config file (for the default dats directory).
+        #[arg(long)]
+        config: Option<std::path::PathBuf>,
+    },
 }
 
 fn main() -> std::process::ExitCode {
@@ -349,6 +367,21 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     examples,
                 },
         } => commands::dat_info(&file, &group, examples),
+        Command::Dat {
+            command:
+                DatCommand::Update {
+                    redump,
+                    libretro,
+                    dat_dir,
+                    config,
+                },
+        } => commands::dat_update(
+            redump,
+            libretro,
+            dat_dir.as_deref(),
+            config.as_deref(),
+            collection.as_deref(),
+        ),
         Command::Scan {
             path,
             dat,

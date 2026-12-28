@@ -5,5 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+crm-archive = { workspace = true }
 crm-core = { workspace = true }
+crm-dat = { workspace = true }
 thiserror = { workspace = true }
+ureq = { workspace = true }
+zip = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
