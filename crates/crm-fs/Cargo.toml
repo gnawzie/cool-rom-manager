@@ -4,6 +4,7 @@ description = "Filesystem layer: policy-free discovery now; journaled executor, 
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
 crm-archive = { workspace = true }

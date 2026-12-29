@@ -4,6 +4,7 @@ description = "Identify stage: format sniffing and size/hash computation for dis
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
 crm-archive = { workspace = true }

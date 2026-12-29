@@ -4,6 +4,7 @@ description = "DAT loaders: Logiqx XML and CLRMamePro text into the canonical cr
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
 crm-core = { workspace = true }

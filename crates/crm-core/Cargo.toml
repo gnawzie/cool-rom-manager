@@ -4,6 +4,7 @@ description = "crm domain model: canonical DAT types, verdicts, config, planning
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
 thiserror = { workspace = true }

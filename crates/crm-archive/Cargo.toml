@@ -3,6 +3,7 @@ name = "crm-archive"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 
 [dependencies]
 crm-core = { workspace = true }
