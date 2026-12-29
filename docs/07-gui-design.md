@@ -181,9 +181,16 @@ needs a tar+xz writer and dispatch before the setting can offer it.
 ## 7. Build order
 
 1. **Shell + completeness view** — `crm-gui` crate, iced app, sidebar,
-   read-only scan against a real DAT. Proves plumbing.
+   read-only scan against a real DAT. Proves plumbing. **Done**
+   (commit `d85891a`).
 2. **Import workbench** — dry-run preview, jobs, cancel. Most testing
    goes here; preview output is property-tested against the CLI.
+   **Done** (commit `247297f`): `src/import.rs` previews via
+   `crm_fs::prepare::build` and applies the exact previewed plan
+   through `crm_fs::execute::apply`; editing any input invalidates the
+   preview. Note: `execute::apply` has no cancellation hook yet, so a
+   running apply is not interruptible from the GUI — the journal
+   makes a re-run after a crash safe instead.
 3. **Verify / Merge / Export** — same job pattern.
 4. **Convert / DATs / Art** — same job pattern, lower risk.
 5. **Settings + polish** — config editing, first-run onboarding
