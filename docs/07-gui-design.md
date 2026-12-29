@@ -198,7 +198,7 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    Export filters parse comma-separated regions/languages and expose
    trusted-only / BIOS / GoodTools toggles.
 4. **Convert / DATs / Art** — same job pattern, lower risk. **Done**
-   (commit `TBD`): `src/phase4.rs` — Convert resolves the tool from
+   (commit `c314e04`): `src/phase4.rs` — Convert resolves the tool from
    an optional override field, else PATH (config lookup lands with
    phase 5 settings); DATs calls `crm_providers::fetch` with the
    Redump code / libretro official-name input; Art loads the DAT
