@@ -1,8 +1,8 @@
 //! crm-gui — the iced workbench for cool-rom-manager.
 //!
-//! Phase 1 (docs/07-gui-design.md): app shell, sidebar, and a
-//! read-only completeness view backed by the engine crates. No writes
-//! happen in this phase; Import lands in phase 2.
+//! Phases 1–2 of docs/07-gui-design.md: app shell, sidebar, a
+//! read-only completeness view, and the Import workbench with a
+//! mandatory dry-run preview.
 //!
 //! Run headless for screenshots:
 //!   xvfb-run -s "-screen 0 1280x800x24" ./target/debug/crm-gui
@@ -13,6 +13,10 @@ use std::path::PathBuf;
 
 use iced::widget::{button, column, container, pick_list, row, scrollable, text, text_input};
 use iced::{Element, Length, Task, Theme};
+
+mod import;
+
+use import::{ImportMessage, ImportState};
 
 use crm_core::dat::Dat;
 use crm_core::dat::ReleaseId;
@@ -29,6 +33,11 @@ fn main() -> iced::Result {
             (
                 App {
                     group: "custom".to_string(),
+                    import: ImportState {
+                        group: "custom".to_string(),
+                        mode: "copy".to_string(),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Task::none(),
@@ -68,6 +77,7 @@ struct App {
     scanning: bool,
     report: Option<Report>,
     error: Option<String>,
+    import: ImportState,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +88,7 @@ enum Message {
     GroupChanged(String),
     Scan,
     ScanDone(Result<Report, String>),
+    Import(ImportMessage),
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
@@ -115,6 +126,9 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
                 Message::ScanDone,
             )
         }
+        Message::Import(message) => {
+            Task::map(import::update(&mut state.import, message), Message::Import)
+        }
         Message::ScanDone(result) => {
             state.scanning = false;
             match result {
@@ -132,7 +146,7 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
 fn view(state: &App) -> Element<'_, Message> {
     let nav = column![
         nav_button(Screen::Library, "Library"),
-        nav_button(Screen::Import, "Import (phase 2)"),
+        nav_button(Screen::Import, "Import"),
         nav_button(Screen::Convert, "Convert (phase 4)"),
         nav_button(Screen::Dats, "DATs (phase 4)"),
         nav_button(Screen::Art, "Art (phase 4)"),
@@ -144,6 +158,7 @@ fn view(state: &App) -> Element<'_, Message> {
 
     let content: Element<'_, Message> = match state.screen {
         Screen::Library => library_view(state),
+        Screen::Import => import::view(&state.import).map(Message::Import),
         other => placeholder(other),
     };
 

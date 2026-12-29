@@ -917,6 +917,7 @@ version = "0.0.0"
 dependencies = [
  "crm-core",
  "crm-dat",
+ "crm-fs",
  "crm-hash",
  "crm-identify",
  "iced",
