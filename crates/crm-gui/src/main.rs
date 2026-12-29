@@ -1,25 +1,29 @@
 //! crm-gui — the iced workbench for cool-rom-manager.
 //!
-//! Phases 1–4 of docs/07-gui-design.md: app shell, sidebar,
+//! Phases 1–5 of docs/07-gui-design.md: app shell, sidebar,
 //! completeness view, the Import workbench, Verify/Merge/Export,
-//! and Convert/DATs/Art.
+//! Convert/DATs/Art, and Settings + first-run onboarding.
 //!
 //! Run headless for screenshots:
 //!   xvfb-run -s "-screen 0 1280x800x24" ./target/debug/crm-gui
 //!   import -window root /tmp/shot.png
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::widget::{button, column, container, pick_list, row, scrollable, text, text_input};
 use iced::{Element, Length, Task, Theme};
 
 mod import;
+mod onboarding;
 mod phase4;
+mod settings;
 mod store_screens;
 
 use import::{ImportMessage, ImportState};
+use onboarding::{WelcomeMessage, WelcomeState};
 use phase4::{ArtMessage, ArtState, ConvertMessage, ConvertState, DatsMessage, DatsState};
+use settings::{SettingsMessage, SettingsState};
 use store_screens::{
     ExportMessage, ExportState, MergeMessage, MergeState, VerifyMessage, VerifyState,
 };
@@ -35,9 +39,15 @@ fn main() -> iced::Result {
             size: iced::Size::new(1280.0, 800.0),
             ..Default::default()
         })
+        .subscription(|_| iced::keyboard::on_key_press(key_action))
         .run_with(|| {
             (
                 App {
+                    screen: if Path::new("config.toml").exists() {
+                        Screen::Library
+                    } else {
+                        Screen::Welcome
+                    },
                     group: "custom".to_string(),
                     import: ImportState {
                         group: "custom".to_string(),
@@ -56,6 +66,10 @@ fn main() -> iced::Result {
                         group: "custom".to_string(),
                         ..Default::default()
                     },
+                    settings: SettingsState {
+                        path: "config.toml".to_string(),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Task::none(),
@@ -66,6 +80,7 @@ fn main() -> iced::Result {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Screen {
     #[default]
+    Welcome,
     Library,
     Import,
     Verify,
@@ -105,6 +120,8 @@ struct App {
     convert: ConvertState,
     dats: DatsState,
     art: ArtState,
+    settings: SettingsState,
+    welcome: WelcomeState,
 }
 
 #[derive(Debug, Clone)]
@@ -122,14 +139,42 @@ enum Message {
     Convert(ConvertMessage),
     Dats(DatsMessage),
     Art(ArtMessage),
+    Settings(SettingsMessage),
+    Welcome(WelcomeMessage),
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
     match message {
         Message::Navigate(screen) => {
             state.screen = screen;
+            if screen == Screen::Settings && state.settings.draft.is_none() {
+                state.settings.path = "config.toml".to_string();
+                state.settings.load_from_disk();
+            }
             Task::none()
         }
+        Message::Settings(message) => {
+            // Ctrl+S only saves from the Settings screen itself.
+            if state.screen != Screen::Settings && matches!(message, SettingsMessage::Save) {
+                return Task::none();
+            }
+            Task::map(
+                settings::update(&mut state.settings, message),
+                Message::Settings,
+            )
+        }
+        Message::Welcome(message) => match message {
+            WelcomeMessage::Done(Ok(path)) => {
+                state.settings.path = path.to_string_lossy().into_owned();
+                state.settings.draft = None;
+                state.screen = Screen::Dats;
+                Task::none()
+            }
+            other => Task::map(
+                onboarding::update(&mut state.welcome, other),
+                Message::Welcome,
+            ),
+        },
         Message::DatPathChanged(value) => {
             state.dat_path = value;
             Task::none()
@@ -178,11 +223,12 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             phase4::convert_update(&mut state.convert, message),
             Message::Convert,
         ),
-        Message::Dats(message) => Task::map(
-            phase4::dats_update(&mut state.dats, message),
-            Message::Dats,
-        ),
-        Message::Art(message) => Task::map(phase4::art_update(&mut state.art, message), Message::Art),
+        Message::Dats(message) => {
+            Task::map(phase4::dats_update(&mut state.dats, message), Message::Dats)
+        }
+        Message::Art(message) => {
+            Task::map(phase4::art_update(&mut state.art, message), Message::Art)
+        }
         Message::ScanDone(result) => {
             state.scanning = false;
             match result {
@@ -199,15 +245,15 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
 
 fn view(state: &App) -> Element<'_, Message> {
     let nav = column![
-        nav_button(Screen::Library, "Library"),
-        nav_button(Screen::Import, "Import"),
-        nav_button(Screen::Verify, "Verify"),
-        nav_button(Screen::Merge, "Merge"),
-        nav_button(Screen::Export, "Export"),
-        nav_button(Screen::Convert, "Convert"),
-        nav_button(Screen::Dats, "DATs"),
-        nav_button(Screen::Art, "Art"),
-        nav_button(Screen::Settings, "Settings (phase 5)"),
+        nav_button(state, Screen::Library, "Library"),
+        nav_button(state, Screen::Import, "Import"),
+        nav_button(state, Screen::Verify, "Verify"),
+        nav_button(state, Screen::Merge, "Merge"),
+        nav_button(state, Screen::Export, "Export"),
+        nav_button(state, Screen::Convert, "Convert"),
+        nav_button(state, Screen::Dats, "DATs"),
+        nav_button(state, Screen::Art, "Art"),
+        nav_button(state, Screen::Settings, "Settings"),
     ]
     .spacing(8)
     .width(Length::Fixed(200.0))
@@ -222,7 +268,8 @@ fn view(state: &App) -> Element<'_, Message> {
         Screen::Convert => phase4::convert_view(&state.convert).map(Message::Convert),
         Screen::Dats => phase4::dats_view(&state.dats).map(Message::Dats),
         Screen::Art => phase4::art_view(&state.art).map(Message::Art),
-        other => placeholder(other),
+        Screen::Settings => settings::view(&state.settings).map(Message::Settings),
+        Screen::Welcome => onboarding::view(&state.welcome).map(Message::Welcome),
     };
 
     let body = row![
@@ -236,7 +283,16 @@ fn view(state: &App) -> Element<'_, Message> {
     ]
     .height(Length::Fill);
 
+    let header = row![
+        text("crm").size(24).color(settings::ACCENT),
+        text(screen_title(state.screen)).size(16),
+        text(format!("config: {}", state.settings.path)).size(13),
+    ]
+    .spacing(16)
+    .align_y(iced::Alignment::Center)
+    .padding(12);
     column![
+        container(header).height(Length::Fixed(52.0)),
         body,
         container(status_bar(state))
             .height(Length::Fixed(36.0))
@@ -246,29 +302,72 @@ fn view(state: &App) -> Element<'_, Message> {
     .into()
 }
 
-fn nav_button(screen: Screen, label: &str) -> Element<'_, Message> {
+fn screen_title(screen: Screen) -> &'static str {
+    match screen {
+        Screen::Welcome => "Welcome",
+        Screen::Library => "Library",
+        Screen::Import => "Import",
+        Screen::Verify => "Verify",
+        Screen::Merge => "Merge",
+        Screen::Export => "Export",
+        Screen::Convert => "Convert",
+        Screen::Dats => "DATs",
+        Screen::Art => "Art",
+        Screen::Settings => "Settings",
+    }
+}
+
+fn nav_button<'a>(state: &App, screen: Screen, label: &'a str) -> Element<'a, Message> {
+    let active = state.screen == screen;
     button(text(label))
+        .style(move |_theme, _status| iced::widget::button::Style {
+            background: if active {
+                Some(iced::Background::Color(settings::ACCENT))
+            } else {
+                None
+            },
+            text_color: if active {
+                iced::Color::WHITE
+            } else {
+                iced::Color::from_rgb(0.75, 0.78, 0.85)
+            },
+            border: iced::Border::default(),
+            shadow: iced::Shadow::default(),
+        })
         .on_press(Message::Navigate(screen))
         .into()
 }
 
-fn placeholder(screen: Screen) -> Element<'static, Message> {
-    let name = match screen {
-        Screen::Import => "Import workbench",
-        Screen::Settings => "Settings",
-        Screen::Library
-        | Screen::Verify
-        | Screen::Merge
-        | Screen::Export
-        | Screen::Convert
-        | Screen::Dats
-        | Screen::Art => unreachable!(),
-    };
-    text(format!(
-        "{name} — not built yet (see docs/07-gui-design.md)"
-    ))
-    .size(20)
-    .into()
+/// Map a key press to an app action (docs/07 §3: Ctrl+1..9 switch
+/// screens, Ctrl+I imports, Ctrl+S saves, Esc returns to Library).
+/// Pure so the map is unit-testable without a window.
+fn key_action(key: iced::keyboard::Key, modifiers: iced::keyboard::Modifiers) -> Option<Message> {
+    use iced::keyboard::key::Named;
+    use iced::keyboard::Key;
+    match key {
+        Key::Named(Named::Escape) => Some(Message::Navigate(Screen::Library)),
+        Key::Character(character) if modifiers.control() => {
+            let lower = character.to_ascii_lowercase();
+            let screen = match lower.as_str() {
+                "1" => Some(Screen::Library),
+                "2" | "i" => Some(Screen::Import),
+                "3" => Some(Screen::Verify),
+                "4" => Some(Screen::Merge),
+                "5" => Some(Screen::Export),
+                "6" => Some(Screen::Convert),
+                "7" => Some(Screen::Dats),
+                "8" => Some(Screen::Art),
+                "9" => Some(Screen::Settings),
+                _ => None,
+            };
+            match (screen, lower.as_str()) {
+                (Some(screen), _) => Some(Message::Navigate(screen)),
+                (None, "s") => Some(Message::Settings(SettingsMessage::Save)),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 fn library_view(state: &App) -> Element<'_, Message> {
@@ -465,6 +564,40 @@ mod tests {
         assert_eq!(report.present, 1);
         assert_eq!(report.unknown, 1);
         assert_eq!(report.missing, vec!["Game (Europe) (En,Fr,De)"]);
+    }
+
+    #[test]
+    fn key_map_switches_screens_and_saves() {
+        use iced::keyboard::{key::Named, Key, Modifiers};
+        let ctrl = Modifiers::CTRL;
+        let digit = |d: &str| key_action(Key::Character(d.into()), ctrl);
+        assert!(matches!(
+            digit("1"),
+            Some(Message::Navigate(Screen::Library))
+        ));
+        assert!(matches!(
+            digit("9"),
+            Some(Message::Navigate(Screen::Settings))
+        ));
+        assert!(matches!(
+            key_action(Key::Character("i".into()), ctrl),
+            Some(Message::Navigate(Screen::Import))
+        ));
+        assert!(matches!(
+            key_action(Key::Character("I".into()), ctrl),
+            Some(Message::Navigate(Screen::Import))
+        ));
+        assert!(matches!(
+            key_action(Key::Character("s".into()), ctrl),
+            Some(Message::Settings(SettingsMessage::Save))
+        ));
+        assert!(matches!(
+            key_action(Key::Named(Named::Escape), Modifiers::default()),
+            Some(Message::Navigate(Screen::Library))
+        ));
+        // Without Ctrl, digits and letters do nothing.
+        assert!(key_action(Key::Character("2".into()), Modifiers::default()).is_none());
+        assert!(key_action(Key::Character("x".into()), ctrl).is_none());
     }
 
     #[test]

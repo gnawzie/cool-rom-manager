@@ -207,6 +207,15 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    unit tests; the pure helpers (slug, input validation) do.
 5. **Settings + polish** — config editing, first-run onboarding
    (pick library → fetch a DAT → import a folder), keyboard map.
+   **Done** (commit `TBD`): `Config::save` in crm-core validates,
+   serializes and atomically renames, so the GUI never touches TOML
+   directly. `src/settings.rs` edits a `Config` draft (General,
+   Sources, Systems, Convert with probed tool versions, Export,
+   Art) and saves only through `Config::save`; `src/onboarding.rs`
+   is the first-run Welcome shown when no `config.toml` exists, and
+   hands off to the DATs screen. Keyboard map: Ctrl+1..9 switch
+   screens, Ctrl+I imports, Ctrl+S saves, Esc returns to Library.
+   The shell gained a header bar and accent-styled navigation.
 
 ## 8. Non-goals
 

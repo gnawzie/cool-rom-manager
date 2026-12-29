@@ -258,6 +258,26 @@ impl Config {
         })
     }
 
+    /// Validate and write this config to `path` atomically: serialize to a
+    /// sibling temp file, then rename over the target, so a crash mid-write
+    /// never leaves a half-written config. An invalid config is rejected
+    /// before anything is written, so a bad save can never clobber a good
+    /// file. Round-trips through [`Config::load`] by construction.
+    pub fn save(&self, path: &std::path::Path) -> Result<()> {
+        self.validate()?;
+        let text = toml::to_string_pretty(self).map_err(|e| Error::Config {
+            reason: format!("serializing config for {}: {e}", path.display()),
+        })?;
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| Error::io(format!("config dir {}", parent.display()), e))?;
+        }
+        let tmp = path.with_extension("toml.tmp");
+        std::fs::write(&tmp, text)
+            .map_err(|e| Error::io(format!("config {}", tmp.display()), e))?;
+        std::fs::rename(&tmp, path).map_err(|e| Error::io(format!("config {}", path.display()), e))
+    }
+
     /// Pure validation: reject configs that would cause surprising behaviour
     /// before any stage runs. Deliberately strict about unknown fields (they
     /// come from `deny_unknown_fields` at parse time).
@@ -490,6 +510,34 @@ providers = ["libretro-thumbnails"]
         let cfg = Config::load(&path).unwrap();
         assert_eq!(cfg.sources.len(), 1);
         assert_eq!(cfg.general.library, PathBuf::from("library"));
+    }
+
+    #[test]
+    fn save_round_trips_through_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let cfg: Config = toml::from_str(DOC_EXAMPLE).unwrap();
+        cfg.save(&path).unwrap();
+        assert!(
+            !path.with_extension("toml.tmp").exists(),
+            "temp file must be renamed away"
+        );
+        let reloaded = Config::load(&path).unwrap();
+        assert_eq!(cfg, reloaded);
+    }
+
+    #[test]
+    fn save_rejects_invalid_config_without_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "previous good file").unwrap();
+        let bad = Config::default(); // no [[source]] blocks: invalid
+        assert!(bad.save(&path).is_err());
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "previous good file",
+            "a rejected save must not clobber the existing file"
+        );
     }
 
     #[test]
