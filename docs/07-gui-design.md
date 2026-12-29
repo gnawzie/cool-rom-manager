@@ -192,7 +192,7 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    running apply is not interruptible from the GUI — the journal
    makes a re-run after a crash safe instead.
 3. **Verify / Merge / Export** — same job pattern. **Done**
-   (commit `TBD`): `src/store_screens.rs` — Verify is read-only
+   (commit `c638530`): `src/store_screens.rs` — Verify is read-only
    against `crm_store::verify`; Merge and Export preview via dry run
    and apply the same inputs, invalidating the preview on any edit.
    Export filters parse comma-separated regions/languages and expose
