@@ -1,0 +1,19 @@
+[package]
+name = "crm-gui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "crm-gui"
+path = "src/main.rs"
+
+[dependencies]
+crm-core = { workspace = true }
+crm-dat = { workspace = true }
+crm-identify = { workspace = true }
+iced = "0.13"
+
+[dev-dependencies]
+tempfile = { workspace = true }
+crm-hash = { workspace = true }

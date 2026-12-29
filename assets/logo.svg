@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="cool-rom-manager logo: a ROM chip with a snowflake">
+  <defs>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="flake" gradientUnits="userSpaceOnUse" x1="128" y1="48" x2="128" y2="208">
+      <stop offset="0" stop-color="#e0f2fe"/>
+      <stop offset="1" stop-color="#7dd3fc"/>
+    </linearGradient>
+  </defs>
+
+  <!-- pins: top and bottom -->
+  <g fill="#94a3b8">
+    <rect x="48"  y="22" width="14" height="26" rx="3"/>
+    <rect x="86"  y="22" width="14" height="26" rx="3"/>
+    <rect x="124" y="22" width="14" height="26" rx="3"/>
+    <rect x="162" y="22" width="14" height="26" rx="3"/>
+    <rect x="200" y="22" width="14" height="26" rx="3"/>
+    <rect x="48"  y="208" width="14" height="26" rx="3"/>
+    <rect x="86"  y="208" width="14" height="26" rx="3"/>
+    <rect x="124" y="208" width="14" height="26" rx="3"/>
+    <rect x="162" y="208" width="14" height="26" rx="3"/>
+    <rect x="200" y="208" width="14" height="26" rx="3"/>
+  </g>
+  <!-- pins: left and right -->
+  <g fill="#94a3b8">
+    <rect x="22" y="48"  width="26" height="14" rx="3"/>
+    <rect x="22" y="86"  width="26" height="14" rx="3"/>
+    <rect x="22" y="124" width="26" height="14" rx="3"/>
+    <rect x="22" y="162" width="26" height="14" rx="3"/>
+    <rect x="22" y="200" width="26" height="14" rx="3"/>
+    <rect x="208" y="48"  width="26" height="14" rx="3"/>
+    <rect x="208" y="86"  width="26" height="14" rx="3"/>
+    <rect x="208" y="124" width="26" height="14" rx="3"/>
+    <rect x="208" y="162" width="26" height="14" rx="3"/>
+    <rect x="208" y="200" width="26" height="14" rx="3"/>
+  </g>
+
+  <!-- chip body -->
+  <rect x="48" y="48" width="160" height="160" rx="14" fill="url(#chip)" stroke="#0f172a" stroke-width="4"/>
+  <!-- notch (pin 1 marker) -->
+  <rect x="104" y="48" width="48" height="12" rx="6" fill="#0f172a"/>
+
+  <!-- snowflake: six identical arms, rotated in 60-degree steps -->
+  <g stroke="url(#flake)" stroke-width="8" stroke-linecap="round" fill="none">
+    <g transform="rotate(0 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+    <g transform="rotate(60 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+    <g transform="rotate(120 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+    <g transform="rotate(180 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+    <g transform="rotate(240 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+    <g transform="rotate(300 128 128)">
+      <line x1="128" y1="128" x2="128" y2="86"/>
+      <line x1="128" y1="104" x2="117" y2="93"/>
+      <line x1="128" y1="104" x2="139" y2="93"/>
+    </g>
+  </g>
+  <!-- center crystal -->
+  <circle cx="128" cy="128" r="13" fill="url(#flake)" stroke="#0f172a" stroke-width="3"/>
+</svg>
