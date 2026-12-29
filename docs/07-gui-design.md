@@ -191,7 +191,12 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    preview. Note: `execute::apply` has no cancellation hook yet, so a
    running apply is not interruptible from the GUI — the journal
    makes a re-run after a crash safe instead.
-3. **Verify / Merge / Export** — same job pattern.
+3. **Verify / Merge / Export** — same job pattern. **Done**
+   (commit `TBD`): `src/store_screens.rs` — Verify is read-only
+   against `crm_store::verify`; Merge and Export preview via dry run
+   and apply the same inputs, invalidating the preview on any edit.
+   Export filters parse comma-separated regions/languages and expose
+   trusted-only / BIOS / GoodTools toggles.
 4. **Convert / DATs / Art** — same job pattern, lower risk.
 5. **Settings + polish** — config editing, first-run onboarding
    (pick library → fetch a DAT → import a folder), keyboard map.

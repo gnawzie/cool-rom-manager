@@ -388,12 +388,12 @@ pub fn run_apply(inputs: ImportInputs, plan: Plan) -> Result<ImportReport, Strin
     })
 }
 
-fn load_dat(path: &std::path::Path, group: &str) -> Result<crm_core::dat::Dat, String> {
+pub(crate) fn load_dat(path: &std::path::Path, group: &str) -> Result<crm_core::dat::Dat, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     crm_dat::load(file, group_of(group)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-fn group_of(s: &str) -> DatGroup {
+pub(crate) fn group_of(s: &str) -> DatGroup {
     match s.to_ascii_lowercase().as_str() {
         "nointro" | "no-intro" => DatGroup::NoIntro,
         "redump" => DatGroup::Redump,

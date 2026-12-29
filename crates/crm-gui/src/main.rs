@@ -15,8 +15,12 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, text, 
 use iced::{Element, Length, Task, Theme};
 
 mod import;
+mod store_screens;
 
 use import::{ImportMessage, ImportState};
+use store_screens::{
+    ExportMessage, ExportState, MergeMessage, MergeState, VerifyMessage, VerifyState,
+};
 
 use crm_core::dat::Dat;
 use crm_core::dat::ReleaseId;
@@ -38,6 +42,14 @@ fn main() -> iced::Result {
                         mode: "copy".to_string(),
                         ..Default::default()
                     },
+                    verify: VerifyState {
+                        group: "custom".to_string(),
+                        ..Default::default()
+                    },
+                    merge: MergeState {
+                        group: "custom".to_string(),
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
                 Task::none(),
@@ -50,6 +62,9 @@ enum Screen {
     #[default]
     Library,
     Import,
+    Verify,
+    Merge,
+    Export,
     Convert,
     Dats,
     Art,
@@ -78,6 +93,9 @@ struct App {
     report: Option<Report>,
     error: Option<String>,
     import: ImportState,
+    verify: VerifyState,
+    merge: MergeState,
+    export: ExportState,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +107,9 @@ enum Message {
     Scan,
     ScanDone(Result<Report, String>),
     Import(ImportMessage),
+    Verify(VerifyMessage),
+    Merge(MergeMessage),
+    Export(ExportMessage),
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
@@ -129,6 +150,18 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
         Message::Import(message) => {
             Task::map(import::update(&mut state.import, message), Message::Import)
         }
+        Message::Verify(message) => Task::map(
+            store_screens::verify_update(&mut state.verify, message),
+            Message::Verify,
+        ),
+        Message::Merge(message) => Task::map(
+            store_screens::merge_update(&mut state.merge, message),
+            Message::Merge,
+        ),
+        Message::Export(message) => Task::map(
+            store_screens::export_update(&mut state.export, message),
+            Message::Export,
+        ),
         Message::ScanDone(result) => {
             state.scanning = false;
             match result {
@@ -147,6 +180,9 @@ fn view(state: &App) -> Element<'_, Message> {
     let nav = column![
         nav_button(Screen::Library, "Library"),
         nav_button(Screen::Import, "Import"),
+        nav_button(Screen::Verify, "Verify"),
+        nav_button(Screen::Merge, "Merge"),
+        nav_button(Screen::Export, "Export"),
         nav_button(Screen::Convert, "Convert (phase 4)"),
         nav_button(Screen::Dats, "DATs (phase 4)"),
         nav_button(Screen::Art, "Art (phase 4)"),
@@ -159,6 +195,9 @@ fn view(state: &App) -> Element<'_, Message> {
     let content: Element<'_, Message> = match state.screen {
         Screen::Library => library_view(state),
         Screen::Import => import::view(&state.import).map(Message::Import),
+        Screen::Verify => store_screens::verify_view(&state.verify).map(Message::Verify),
+        Screen::Merge => store_screens::merge_view(&state.merge).map(Message::Merge),
+        Screen::Export => store_screens::export_view(&state.export).map(Message::Export),
         other => placeholder(other),
     };
 
@@ -196,7 +235,7 @@ fn placeholder(screen: Screen) -> Element<'static, Message> {
         Screen::Dats => "DATs",
         Screen::Art => "Art",
         Screen::Settings => "Settings",
-        Screen::Library => unreachable!(),
+        Screen::Library | Screen::Verify | Screen::Merge | Screen::Export => unreachable!(),
     };
     text(format!(
         "{name} — not built yet (see docs/07-gui-design.md)"

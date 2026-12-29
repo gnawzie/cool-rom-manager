@@ -920,6 +920,7 @@ dependencies = [
  "crm-fs",
  "crm-hash",
  "crm-identify",
+ "crm-store",
  "iced",
  "tempfile",
 ]
