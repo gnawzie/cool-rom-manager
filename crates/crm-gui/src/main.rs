@@ -1,8 +1,8 @@
 //! crm-gui — the iced workbench for cool-rom-manager.
 //!
-//! Phases 1–2 of docs/07-gui-design.md: app shell, sidebar, a
-//! read-only completeness view, and the Import workbench with a
-//! mandatory dry-run preview.
+//! Phases 1–4 of docs/07-gui-design.md: app shell, sidebar,
+//! completeness view, the Import workbench, Verify/Merge/Export,
+//! and Convert/DATs/Art.
 //!
 //! Run headless for screenshots:
 //!   xvfb-run -s "-screen 0 1280x800x24" ./target/debug/crm-gui
@@ -15,9 +15,11 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, text, 
 use iced::{Element, Length, Task, Theme};
 
 mod import;
+mod phase4;
 mod store_screens;
 
 use import::{ImportMessage, ImportState};
+use phase4::{ArtMessage, ArtState, ConvertMessage, ConvertState, DatsMessage, DatsState};
 use store_screens::{
     ExportMessage, ExportState, MergeMessage, MergeState, VerifyMessage, VerifyState,
 };
@@ -47,6 +49,10 @@ fn main() -> iced::Result {
                         ..Default::default()
                     },
                     merge: MergeState {
+                        group: "custom".to_string(),
+                        ..Default::default()
+                    },
+                    art: ArtState {
                         group: "custom".to_string(),
                         ..Default::default()
                     },
@@ -96,6 +102,9 @@ struct App {
     verify: VerifyState,
     merge: MergeState,
     export: ExportState,
+    convert: ConvertState,
+    dats: DatsState,
+    art: ArtState,
 }
 
 #[derive(Debug, Clone)]
@@ -110,6 +119,9 @@ enum Message {
     Verify(VerifyMessage),
     Merge(MergeMessage),
     Export(ExportMessage),
+    Convert(ConvertMessage),
+    Dats(DatsMessage),
+    Art(ArtMessage),
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
@@ -162,6 +174,15 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             store_screens::export_update(&mut state.export, message),
             Message::Export,
         ),
+        Message::Convert(message) => Task::map(
+            phase4::convert_update(&mut state.convert, message),
+            Message::Convert,
+        ),
+        Message::Dats(message) => Task::map(
+            phase4::dats_update(&mut state.dats, message),
+            Message::Dats,
+        ),
+        Message::Art(message) => Task::map(phase4::art_update(&mut state.art, message), Message::Art),
         Message::ScanDone(result) => {
             state.scanning = false;
             match result {
@@ -183,9 +204,9 @@ fn view(state: &App) -> Element<'_, Message> {
         nav_button(Screen::Verify, "Verify"),
         nav_button(Screen::Merge, "Merge"),
         nav_button(Screen::Export, "Export"),
-        nav_button(Screen::Convert, "Convert (phase 4)"),
-        nav_button(Screen::Dats, "DATs (phase 4)"),
-        nav_button(Screen::Art, "Art (phase 4)"),
+        nav_button(Screen::Convert, "Convert"),
+        nav_button(Screen::Dats, "DATs"),
+        nav_button(Screen::Art, "Art"),
         nav_button(Screen::Settings, "Settings (phase 5)"),
     ]
     .spacing(8)
@@ -198,6 +219,9 @@ fn view(state: &App) -> Element<'_, Message> {
         Screen::Verify => store_screens::verify_view(&state.verify).map(Message::Verify),
         Screen::Merge => store_screens::merge_view(&state.merge).map(Message::Merge),
         Screen::Export => store_screens::export_view(&state.export).map(Message::Export),
+        Screen::Convert => phase4::convert_view(&state.convert).map(Message::Convert),
+        Screen::Dats => phase4::dats_view(&state.dats).map(Message::Dats),
+        Screen::Art => phase4::art_view(&state.art).map(Message::Art),
         other => placeholder(other),
     };
 
@@ -231,11 +255,14 @@ fn nav_button(screen: Screen, label: &str) -> Element<'_, Message> {
 fn placeholder(screen: Screen) -> Element<'static, Message> {
     let name = match screen {
         Screen::Import => "Import workbench",
-        Screen::Convert => "Convert",
-        Screen::Dats => "DATs",
-        Screen::Art => "Art",
         Screen::Settings => "Settings",
-        Screen::Library | Screen::Verify | Screen::Merge | Screen::Export => unreachable!(),
+        Screen::Library
+        | Screen::Verify
+        | Screen::Merge
+        | Screen::Export
+        | Screen::Convert
+        | Screen::Dats
+        | Screen::Art => unreachable!(),
     };
     text(format!(
         "{name} — not built yet (see docs/07-gui-design.md)"

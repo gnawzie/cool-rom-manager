@@ -14,6 +14,8 @@ crm-dat = { workspace = true }
 crm-identify = { workspace = true }
 crm-fs = { workspace = true }
 crm-store = { workspace = true }
+crm-convert = { workspace = true }
+crm-providers = { workspace = true }
 iced = "0.13"
 
 [dev-dependencies]

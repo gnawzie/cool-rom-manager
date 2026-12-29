@@ -197,7 +197,14 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    and apply the same inputs, invalidating the preview on any edit.
    Export filters parse comma-separated regions/languages and expose
    trusted-only / BIOS / GoodTools toggles.
-4. **Convert / DATs / Art** — same job pattern, lower risk.
+4. **Convert / DATs / Art** — same job pattern, lower risk. **Done**
+   (commit `TBD`): `src/phase4.rs` — Convert resolves the tool from
+   an optional override field, else PATH (config lookup lands with
+   phase 5 settings); DATs calls `crm_providers::fetch` with the
+   Redump code / libretro official-name input; Art loads the DAT
+   through the shared `load_dat` helper and fetches into
+   `<library>/<slug>/artwork/`. Network/tool screens have no live
+   unit tests; the pure helpers (slug, input validation) do.
 5. **Settings + polish** — config editing, first-run onboarding
    (pick library → fetch a DAT → import a folder), keyboard map.
 

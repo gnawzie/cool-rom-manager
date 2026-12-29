@@ -915,11 +915,13 @@ dependencies = [
 name = "crm-gui"
 version = "0.0.0"
 dependencies = [
+ "crm-convert",
  "crm-core",
  "crm-dat",
  "crm-fs",
  "crm-hash",
  "crm-identify",
+ "crm-providers",
  "crm-store",
  "iced",
  "tempfile",
