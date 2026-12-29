@@ -18,6 +18,16 @@
   <img src="assets/screenshots/library.png" width="640" alt="crm Library completeness screen">
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/library-populated.png" width="640" alt="crm Library completeness with a real scan: 118 of 3,952 SNES releases present">
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/import.png" width="420" alt="crm Import workbench">
+  <img src="assets/screenshots/verify.png" width="420" alt="crm Verify screen">
+  <img src="assets/screenshots/settings.png" width="420" alt="crm Settings screen">
+</p>
+
 ## What it does
 
 - **Scan & identify** — recursive scan of loose files and ZIP/7z archives,
