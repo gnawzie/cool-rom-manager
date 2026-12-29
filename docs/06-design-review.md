@@ -212,8 +212,12 @@ title-stem merge suggestions, Redump subchannel/SBI handling beyond hashing.
 6. **Multi-collection**: one tool managing several collection roots (e.g.
    per-machine libraries), or one root only? Current docs assume one root
    per config; multi-root may just be multiple configs.
-7. **License** of the project itself? (Affects which crates we can vendor —
-   e.g. unrar licensing forces the external-helper route.)
+7. **License** of the project itself? ✅ **Decided (2026-12-28):**
+   **MIT OR Apache-2.0** for the Rust workspace. External tools are
+   separate processes and DATs/artwork are fetched at runtime, never
+   vendored, so no upstream license constrains the choice; `poc/` is
+   carved out (its `iso2352.c` stays GPLv2-derived). unrar licensing
+   still forces the external-helper route for RAR.
 8. **`.iso`→raw reconstruction tier (PC/CD DATs): v1 or later?** The
    mechanics are PoC-proven (`04-file-formats.md` §3 case study;
    `poc/tools/iso2352.c`); it only fires on same-size DAT `.bin` candidates,

@@ -6,8 +6,11 @@ members = ["crates/*"]
 version = "0.0.0"
 edition = "2021"
 rust-version = "1.83"
-# License undecided — see docs/06-design-review.md §15 open question 7.
-# It matters: unrar/7z and DAT redistribution constrain what we can vendor.
+# Decided 2026-12-28 (docs/06-design-review.md §15 open question 7).
+# External tools (chdman, dolphin-tool) are separate processes and
+# DATs/artwork are fetched at runtime, never vendored, so no upstream
+# license constrains this choice.
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 crm-core = { path = "crates/crm-core", version = "0.0.0" }

@@ -131,5 +131,14 @@ Open product questions are listed in `docs/06-design-review.md` §15.
 
 ## License
 
-Undecided (docs/06 §15.7). Note that `poc/tools/iso2352.c` is derived from
-Neill Corlett's GPLv2 `unecm`, and DAT redistribution has its own constraints.
+The Rust workspace (`crates/`, the shipped tool) is dual-licensed
+**MIT OR Apache-2.0** — see `LICENSE-MIT` and `LICENSE-APACHE`.
+External tools (`chdman`, `dolphin-tool`) are separate processes and
+DATs/artwork are fetched at runtime, never vendored, so upstream
+licenses (No-Intro, Redump, libretro-thumbnails) apply to those
+files themselves, not to this code.
+
+The `poc/` directory is a throwaway design-validation baseline, not
+part of the workspace. `poc/tools/iso2352.c` is derived from Neill
+Corlett's GPLv2 `unecm` and remains under GPLv2; nothing in the Rust
+crates links to or builds it.
