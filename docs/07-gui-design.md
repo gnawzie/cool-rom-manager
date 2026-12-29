@@ -207,7 +207,7 @@ needs a tar+xz writer and dispatch before the setting can offer it.
    unit tests; the pure helpers (slug, input validation) do.
 5. **Settings + polish** — config editing, first-run onboarding
    (pick library → fetch a DAT → import a folder), keyboard map.
-   **Done** (commit `TBD`): `Config::save` in crm-core validates,
+   **Done** (commit `44b9b59`): `Config::save` in crm-core validates,
    serializes and atomically renames, so the GUI never touches TOML
    directly. `src/settings.rs` edits a `Config` draft (General,
    Sources, Systems, Convert with probed tool versions, Export,
