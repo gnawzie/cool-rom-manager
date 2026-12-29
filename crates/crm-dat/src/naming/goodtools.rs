@@ -23,7 +23,7 @@
 
 use crm_core::naming::{Devstatus, ParsedName, Region};
 
-use super::{Field, Segment, comma_parts, devstatus_in, head_word, is_date, join_title, scan};
+use super::{comma_parts, devstatus_in, head_word, is_date, join_title, scan, Field, Segment};
 
 /// GoodTools region codes → canonical regions. Single letters are the classic
 /// form; the long spellings appear in later OpenGood releases.

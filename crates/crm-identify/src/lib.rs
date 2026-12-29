@@ -16,8 +16,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crm_core::Result;
 use crm_core::plan::{ArchiveKind, ArchiveMember};
+use crm_core::Result;
 use rayon::prelude::*;
 
 /// What the first bytes of a file say it is.
@@ -468,7 +468,7 @@ mod tests {
 /// [`crm_core::matching`], and this module only supplies the facts.
 pub mod survey {
     use crm_core::dat::Dat;
-    use crm_core::matching::{FileHashes, Matcher, Tier, verdict_release};
+    use crm_core::matching::{verdict_release, FileHashes, Matcher, Tier};
     use crm_core::plan::Candidate;
 
     use crate::{Collected, Options};

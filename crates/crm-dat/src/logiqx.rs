@@ -4,8 +4,8 @@
 //! (OpenGood), plus several mirrors. Streaming pull-parse, so a 50 MB Redump DAT
 //! never needs more than one release in memory at a time.
 
-use crm_core::Error;
 use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
+use crm_core::Error;
 
 use crate::fields;
 

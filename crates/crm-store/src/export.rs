@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use crm_core::dat::{Dat, Release, ReleaseId};
-use crm_core::matching::{FileHashes, Matcher, Tier, verdict_release};
+use crm_core::matching::{verdict_release, FileHashes, Matcher, Tier};
 use crm_core::naming::{Devstatus, Lang, ParsedName, Region};
 use crm_identify::{Collected, Identified};
 

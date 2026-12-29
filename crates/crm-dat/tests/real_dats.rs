@@ -42,8 +42,14 @@ fn no_intro_parent_clone_dat() {
     // Counts recorded from the Python PoC (poc/README.md): the Rust parser must
     // agree with it, or one of the two is wrong about the format.
     assert_eq!(dat.releases.len(), 4110);
-    assert!(dat.parent_links().len() > 2000, "P/C links must survive parsing");
-    assert_eq!(dat.set.name, "Nintendo - Super Nintendo Entertainment System (Parent-Clone)");
+    assert!(
+        dat.parent_links().len() > 2000,
+        "P/C links must survive parsing"
+    );
+    assert_eq!(
+        dat.set.name,
+        "Nintendo - Super Nintendo Entertainment System (Parent-Clone)"
+    );
 }
 
 #[test]
@@ -60,8 +66,16 @@ fn libretro_cmpro_dat() {
     // disc tracks and dropped out of the hash index. Lone files are ROMs.)
     assert_eq!(dat.unhashable_count(), 0);
     for name in ["Stellar Track (USA)", "Track and Field (USA)"] {
-        let r = dat.releases.iter().find(|r| r.name.starts_with(name)).unwrap_or_else(|| panic!("{name}"));
-        assert_eq!(r.payload().expect("cartridge ROM must be matchable").role, crm_core::dat::ComponentRole::Data, "{name}");
+        let r = dat
+            .releases
+            .iter()
+            .find(|r| r.name.starts_with(name))
+            .unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(
+            r.payload().expect("cartridge ROM must be matchable").role,
+            crm_core::dat::ComponentRole::Data,
+            "{name}"
+        );
     }
 }
 
@@ -69,7 +83,11 @@ fn libretro_cmpro_dat() {
 #[ignore = "needs the local DAT corpus (poc/dats), see poc/README.md"]
 fn goodtools_logiqx_dat() {
     let dat = load("OpenSNES.dat", DatGroup::GoodTools).expect("corpus");
-    assert_eq!(dat.releases.len(), 24_486, "matches the PoC's validated count");
+    assert_eq!(
+        dat.releases.len(),
+        24_486,
+        "matches the PoC's validated count"
+    );
 }
 
 #[test]
@@ -78,11 +96,22 @@ fn redump_disc_sets_carry_roles() {
     let dat = load("redump-pc.dat", DatGroup::Redump).expect("corpus");
     assert_eq!(dat.releases.len(), 62_582);
 
-    let multi = dat.releases.iter().find(|r| r.is_multifile()).expect("some disc sets");
+    let multi = dat
+        .releases
+        .iter()
+        .find(|r| r.is_multifile())
+        .expect("some disc sets");
     assert!(
-        multi.components.iter().any(|c| c.role == ComponentRole::Cue),
+        multi
+            .components
+            .iter()
+            .any(|c| c.role == ComponentRole::Cue),
         "cue sheets must be recognized as cues, got {:?}",
-        multi.components.iter().map(|c| (&c.name, c.role)).collect::<Vec<_>>()
+        multi
+            .components
+            .iter()
+            .map(|c| (&c.name, c.role))
+            .collect::<Vec<_>>()
     );
     // Every multi-file release must have exactly one payload for matching.
     for r in dat.releases.iter().filter(|r| r.is_multifile()).take(500) {
@@ -108,7 +137,9 @@ mod naming {
     ];
 
     fn load(name: &str, group: DatGroup) -> Dat {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../poc/dats").join(name);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../poc/dats")
+            .join(name);
         let f = std::fs::File::open(&dir).unwrap_or_else(|e| panic!("{name}: {e}"));
         crm_dat::load(f, group).unwrap()
     }
@@ -121,20 +152,57 @@ mod naming {
 
     /// Region words that must never survive as an unmapped `additional` field.
     const REGION_WORDS: &[&str] = &[
-        "usa", "japan", "europe", "world", "worldwide", "uk", "australia", "canada", "asia", "korea",
-        "china", "sweden", "finland", "netherlands", "germany", "france", "spain", "italy", "poland",
-        "russia", "portugal", "brazil",
+        "usa",
+        "japan",
+        "europe",
+        "world",
+        "worldwide",
+        "uk",
+        "australia",
+        "canada",
+        "asia",
+        "korea",
+        "china",
+        "sweden",
+        "finland",
+        "netherlands",
+        "germany",
+        "france",
+        "spain",
+        "italy",
+        "poland",
+        "russia",
+        "portugal",
+        "brazil",
     ];
 
     const DEVSTATUS_WORDS: &[&str] = &[
-        "beta", "proto", "prototype", "demo", "sample", "unl", "unlicensed", "aftermarket", "hack",
-        "homebrew", "trained", "pirate",
+        "beta",
+        "proto",
+        "prototype",
+        "demo",
+        "sample",
+        "unl",
+        "unlicensed",
+        "aftermarket",
+        "hack",
+        "homebrew",
+        "trained",
+        "pirate",
     ];
 
     fn stats(dat: &Dat) -> String {
         let n = dat.releases.len();
-        let titled = dat.releases.iter().filter(|r| !parsed(r).title.is_empty()).count();
-        let regions = dat.releases.iter().filter(|r| !parsed(r).regions.is_empty()).count();
+        let titled = dat
+            .releases
+            .iter()
+            .filter(|r| !parsed(r).title.is_empty())
+            .count();
+        let regions = dat
+            .releases
+            .iter()
+            .filter(|r| !parsed(r).regions.is_empty())
+            .count();
         let mut dev: BTreeMap<String, usize> = BTreeMap::new();
         for r in &dat.releases {
             *dev.entry(format!("{:?}", parsed(r).devstatus)).or_default() += 1;
@@ -156,7 +224,11 @@ mod naming {
         for (file, group) in CORPUS {
             let dat = annotated(file, group.clone());
             for r in &dat.releases {
-                assert!(!parsed(r).title.trim().is_empty(), "{file}: {} lost its title", r.name);
+                assert!(
+                    !parsed(r).title.trim().is_empty(),
+                    "{file}: {} lost its title",
+                    r.name
+                );
             }
         }
     }
@@ -174,7 +246,11 @@ mod naming {
                     }
                 }
             }
-            assert!(leaks.is_empty(), "{file}: unmapped region fields: {:?}", &leaks[..leaks.len().min(10)]);
+            assert!(
+                leaks.is_empty(),
+                "{file}: unmapped region fields: {:?}",
+                &leaks[..leaks.len().min(10)]
+            );
         }
     }
 
@@ -202,7 +278,11 @@ mod naming {
                     }
                 }
             }
-            assert!(gaps.is_empty(), "{file}: devstatus-looking fields left unmapped: {:?}", &gaps[..gaps.len().min(10)]);
+            assert!(
+                gaps.is_empty(),
+                "{file}: devstatus-looking fields left unmapped: {:?}",
+                &gaps[..gaps.len().min(10)]
+            );
         }
     }
 
@@ -212,11 +292,19 @@ mod naming {
         let snes = annotated("nointro-snes-pc.dat", DatGroup::NoIntro);
         let s = stats(&snes);
         // 4101/4110 No-Intro SNES releases carry a region.
-        let with_region = snes.releases.iter().filter(|r| !parsed(r).regions.is_empty()).count();
+        let with_region = snes
+            .releases
+            .iter()
+            .filter(|r| !parsed(r).regions.is_empty())
+            .count();
         assert!(with_region * 100 / snes.releases.len() >= 99, "{s}");
 
         let redump = annotated("redump-pc.dat", DatGroup::Redump);
-        let discs = redump.releases.iter().filter(|r| parsed(r).disc.is_some()).count();
+        let discs = redump
+            .releases
+            .iter()
+            .filter(|r| parsed(r).disc.is_some())
+            .count();
         assert!(discs > 15_000, "{}", stats(&redump));
 
         // GoodTools: hacks dominate the long tail, and known-bad dumps are a
@@ -248,6 +336,9 @@ mod naming {
             .iter()
             .map(|r| format!("{:?}", r.parsed))
             .collect();
-        assert_eq!(once, twice, "re-annotating after a DAT update must be stable");
+        assert_eq!(
+            once, twice,
+            "re-annotating after a DAT update must be stable"
+        );
     }
 }

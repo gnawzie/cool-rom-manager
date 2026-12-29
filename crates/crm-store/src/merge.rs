@@ -17,7 +17,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crm_core::dat::{Dat, Release};
-use crm_core::matching::{FileHashes, Matcher, verdict_release};
+use crm_core::matching::{verdict_release, FileHashes, Matcher};
 use crm_identify::{Collected, Identified};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};

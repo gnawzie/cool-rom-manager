@@ -34,7 +34,12 @@ pub struct FileHashes {
 impl FileHashes {
     /// Build from [`crm_hash::Hashes`] without that crate depending on core.
     pub fn new(size: u64, crc32: Option<u32>, md5: Option<String>, sha1: Option<String>) -> Self {
-        FileHashes { size, crc32, md5, sha1 }
+        FileHashes {
+            size,
+            crc32,
+            md5,
+            sha1,
+        }
     }
 }
 
@@ -59,7 +64,11 @@ pub struct Classification {
 
 impl Classification {
     pub fn unknown() -> Classification {
-        Classification { verdict: Verdict::Unknown, tier: None, key: None }
+        Classification {
+            verdict: Verdict::Unknown,
+            tier: None,
+            key: None,
+        }
     }
 
     pub fn matched(&self) -> bool {
@@ -82,8 +91,14 @@ pub struct Matcher<'a> {
 impl<'a> Matcher<'a> {
     pub fn new(primary: Option<&'a Dat>, legacy: Option<&'a Dat>) -> Matcher<'a> {
         Matcher {
-            primary: primary.map(|d| TierIndex { index: HashIndex::build(d), dat: d }),
-            legacy: legacy.map(|d| TierIndex { index: HashIndex::build(d), dat: d }),
+            primary: primary.map(|d| TierIndex {
+                index: HashIndex::build(d),
+                dat: d,
+            }),
+            legacy: legacy.map(|d| TierIndex {
+                index: HashIndex::build(d),
+                dat: d,
+            }),
         }
     }
 
@@ -118,9 +133,18 @@ impl<'a> Matcher<'a> {
         Classification::unknown()
     }
 
-    fn lookup(&self, tier: &Option<TierIndex<'a>>, hashes: &FileHashes) -> Option<(ReleaseId, HashKey)> {
+    fn lookup(
+        &self,
+        tier: &Option<TierIndex<'a>>,
+        hashes: &FileHashes,
+    ) -> Option<(ReleaseId, HashKey)> {
         let tier = tier.as_ref()?;
-        let hit = tier.index.lookup(hashes.sha1.as_deref(), hashes.md5.as_deref(), hashes.crc32, Some(hashes.size))?;
+        let hit = tier.index.lookup(
+            hashes.sha1.as_deref(),
+            hashes.md5.as_deref(),
+            hashes.crc32,
+            Some(hashes.size),
+        )?;
         // Several DAT entries can share bytes (regional re-releases, hacks that
         // reuse a ROM). Prefer one whose declared size equals the file's, which
         // is the only disambiguation available without reading the file again.
@@ -128,7 +152,11 @@ impl<'a> Matcher<'a> {
             .releases
             .iter()
             .copied()
-            .find(|id| tier.dat.release(*id).is_some_and(|r| r.components.iter().any(|c| size_agrees(c, hashes))))
+            .find(|id| {
+                tier.dat
+                    .release(*id)
+                    .is_some_and(|r| r.components.iter().any(|c| size_agrees(c, hashes)))
+            })
             .unwrap_or(hit.releases[0]);
         Some((release, hit.key))
     }
@@ -158,7 +186,10 @@ fn verdict_for(dat: &Dat, release: ReleaseId, legacy: bool) -> Verdict {
     if legacy {
         Verdict::GoodtoolsOnly { release }
     } else {
-        Verdict::Have { release, via: dat.set.group.clone() }
+        Verdict::Have {
+            release,
+            via: dat.set.group.clone(),
+        }
     }
 }
 
@@ -194,7 +225,10 @@ mod tests {
         Release {
             id: ReleaseId(id),
             name: name.into(),
-            parsed: Some(ParsedName { bad_dump, ..ParsedName::unknown(name) }),
+            parsed: Some(ParsedName {
+                bad_dump,
+                ..ParsedName::unknown(name)
+            }),
             components: vec![Component {
                 name: format!("{name}.sfc"),
                 role: ComponentRole::Data,
@@ -211,19 +245,36 @@ mod tests {
     }
 
     fn dat(group: DatGroup, releases: Vec<Release>) -> Dat {
-        Dat { set: DatSet::unknown(group), releases }
+        Dat {
+            set: DatSet::unknown(group),
+            releases,
+        }
     }
 
     fn hashes(sha1: &str, size: u64) -> FileHashes {
-        FileHashes { size, crc32: None, md5: None, sha1: Some(sha1.into()) }
+        FileHashes {
+            size,
+            crc32: None,
+            md5: None,
+            sha1: Some(sha1.into()),
+        }
     }
 
     #[test]
     fn primary_hit_is_have() {
-        let primary = dat(DatGroup::NoIntro, vec![release(0, "Super Metroid (USA)", "aa", 100, false)]);
+        let primary = dat(
+            DatGroup::NoIntro,
+            vec![release(0, "Super Metroid (USA)", "aa", 100, false)],
+        );
         let m = Matcher::new(Some(&primary), None);
         let c = m.classify(&hashes("aa", 100));
-        assert!(matches!(c.verdict, Verdict::Have { release: ReleaseId(0), via: DatGroup::NoIntro }));
+        assert!(matches!(
+            c.verdict,
+            Verdict::Have {
+                release: ReleaseId(0),
+                via: DatGroup::NoIntro
+            }
+        ));
         assert_eq!(c.tier, Some(Tier::Primary));
         assert_eq!(c.key, Some(HashKey::Sha1));
         assert!(c.matched());
@@ -231,13 +282,24 @@ mod tests {
 
     #[test]
     fn legacy_tier_is_only_consulted_when_primary_misses() {
-        let primary = dat(DatGroup::NoIntro, vec![release(0, "Super Metroid (USA)", "aa", 100, false)]);
-        let legacy = dat(DatGroup::GoodTools, vec![release(0, "Super Metroid (U) [!]", "bb", 100, false)]);
+        let primary = dat(
+            DatGroup::NoIntro,
+            vec![release(0, "Super Metroid (USA)", "aa", 100, false)],
+        );
+        let legacy = dat(
+            DatGroup::GoodTools,
+            vec![release(0, "Super Metroid (U) [!]", "bb", 100, false)],
+        );
         let m = Matcher::new(Some(&primary), Some(&legacy));
 
         // A file only GoodTools knows about lands in the legacy tier.
         let c = m.classify(&hashes("bb", 100));
-        assert!(matches!(c.verdict, Verdict::GoodtoolsOnly { release: ReleaseId(0) }));
+        assert!(matches!(
+            c.verdict,
+            Verdict::GoodtoolsOnly {
+                release: ReleaseId(0)
+            }
+        ));
         assert_eq!(c.tier, Some(Tier::Legacy));
 
         // A file both know about is reported as a primary match: the modern DAT
@@ -249,14 +311,25 @@ mod tests {
 
     #[test]
     fn a_known_bad_dump_is_never_reported_as_have() {
-        let primary = dat(DatGroup::NoIntro, vec![release(0, "Zelda (USA) [b]", "aa", 100, true)]);
+        let primary = dat(
+            DatGroup::NoIntro,
+            vec![release(0, "Zelda (USA) [b]", "aa", 100, true)],
+        );
         let m = Matcher::new(Some(&primary), None);
-        assert!(matches!(m.classify(&hashes("aa", 100)).verdict, Verdict::BadDump { release: ReleaseId(0) }));
+        assert!(matches!(
+            m.classify(&hashes("aa", 100)).verdict,
+            Verdict::BadDump {
+                release: ReleaseId(0)
+            }
+        ));
     }
 
     #[test]
     fn unknown_is_a_verdict_not_an_error() {
-        let primary = dat(DatGroup::NoIntro, vec![release(0, "Super Metroid (USA)", "aa", 100, false)]);
+        let primary = dat(
+            DatGroup::NoIntro,
+            vec![release(0, "Super Metroid (USA)", "aa", 100, false)],
+        );
         let m = Matcher::new(Some(&primary), None);
         let c = m.classify(&hashes("zz", 100));
         assert_eq!(c.verdict, Verdict::Unknown);
@@ -283,14 +356,23 @@ mod tests {
         );
         let m = Matcher::new(Some(&primary), None);
         let c = m.classify(&hashes("aa", 128));
-        assert!(matches!(c.verdict, Verdict::Have { release: ReleaseId(1), .. }));
+        assert!(matches!(
+            c.verdict,
+            Verdict::Have {
+                release: ReleaseId(1),
+                ..
+            }
+        ));
     }
 
     #[test]
     fn missing_excludes_entries_that_cannot_be_matched() {
         let mut d = dat(
             DatGroup::NoIntro,
-            vec![release(0, "Have Me", "aa", 100, false), release(1, "Miss Me", "bb", 100, false)],
+            vec![
+                release(0, "Have Me", "aa", 100, false),
+                release(1, "Miss Me", "bb", 100, false),
+            ],
         );
         d.releases.push(Release {
             id: ReleaseId(2),
@@ -312,12 +394,21 @@ mod tests {
 
         let have: HashSet<ReleaseId> = [ReleaseId(0)].into_iter().collect();
         let missing = missing_releases(&d, &have);
-        assert_eq!(missing.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Miss Me"]);
+        assert_eq!(
+            missing.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(),
+            ["Miss Me"]
+        );
     }
 
     #[test]
     fn verdict_release_extracts_the_id() {
-        assert_eq!(verdict_release(&Verdict::Have { release: ReleaseId(3), via: DatGroup::NoIntro }), Some(ReleaseId(3)));
+        assert_eq!(
+            verdict_release(&Verdict::Have {
+                release: ReleaseId(3),
+                via: DatGroup::NoIntro
+            }),
+            Some(ReleaseId(3))
+        );
         assert_eq!(verdict_release(&Verdict::Unknown), None);
     }
 }

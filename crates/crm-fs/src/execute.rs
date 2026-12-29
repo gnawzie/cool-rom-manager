@@ -23,7 +23,7 @@ use std::io::copy;
 use std::path::{Path, PathBuf};
 
 use crm_core::config::SourceMode;
-use crm_core::plan::{ArchiveMember, Expectation, Plan, SkipReason, Step, is_inside};
+use crm_core::plan::{is_inside, ArchiveMember, Expectation, Plan, SkipReason, Step};
 use crm_core::{Error, Result};
 
 use crate::journal::{self, Event, Journal};
@@ -507,7 +507,7 @@ pub fn needs_confirmation(mode: SourceMode, plan: &Plan) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crm_core::plan::{ArchiveKind, Collision, decide};
+    use crm_core::plan::{decide, ArchiveKind, Collision};
 
     fn write(path: &Path, contents: &[u8]) {
         if let Some(parent) = path.parent() {
@@ -637,12 +637,11 @@ mod tests {
         assert!(report.committed.is_empty());
         assert!(!c.system.join("game.sfc").exists());
         assert!(c.source.exists());
-        assert!(
-            !c.library
-                .join(journal::JOURNAL_DIR)
-                .join("run-dry.jsonl")
-                .exists()
-        );
+        assert!(!c
+            .library
+            .join(journal::JOURNAL_DIR)
+            .join("run-dry.jsonl")
+            .exists());
     }
 
     fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
@@ -949,11 +948,9 @@ mod tests {
         let library = dir.path().join("library");
         std::fs::create_dir_all(library.join("snes")).unwrap();
         write(&library.join("snes/a.sfc.crm-tmp-live"), b"in flight");
-        assert!(
-            recover(&library, std::time::Duration::from_secs(3600))
-                .unwrap()
-                .is_empty()
-        );
+        assert!(recover(&library, std::time::Duration::from_secs(3600))
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -961,11 +958,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let library = dir.path().join("library");
         write(&library.join("snes/game.sfc"), b"real file");
-        assert!(
-            recover(&library, std::time::Duration::ZERO)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(recover(&library, std::time::Duration::ZERO)
+            .unwrap()
+            .is_empty());
         assert!(library.join("snes/game.sfc").exists());
     }
 
@@ -1009,12 +1004,10 @@ mod tests {
     fn skip_reasons_read_like_sentences() {
         assert!(describe(&SkipReason::AlreadyPresent).contains("identical"));
         assert!(describe(&SkipReason::NeedsSetSupport { components: 3 }).contains("3-file"));
-        assert!(
-            describe(&SkipReason::Occupied {
-                path: "/lib/a.sfc".into()
-            })
-            .contains("/lib/a.sfc")
-        );
+        assert!(describe(&SkipReason::Occupied {
+            path: "/lib/a.sfc".into()
+        })
+        .contains("/lib/a.sfc"));
         assert!(describe(&SkipReason::BadDump).contains("bad"));
     }
 }

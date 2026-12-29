@@ -16,8 +16,8 @@
 
 use std::collections::HashMap;
 
-use crm_core::Error;
 use crm_core::dat::{Component, ComponentRole, Dat, DatGroup, DatSet, Release, ReleaseId};
+use crm_core::Error;
 
 use crate::fields;
 

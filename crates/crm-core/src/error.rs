@@ -10,12 +10,18 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub enum Error {
     /// A DAT could not be read, sniffed, or parsed.
     #[error("DAT {}: {reason}", display_path(path))]
-    Dat { path: Option<PathBuf>, reason: String },
+    Dat {
+        path: Option<PathBuf>,
+        reason: String,
+    },
 
     /// DAT content was structurally valid but semantically unusable
     /// (no games, duplicate release names, broken parent links, …).
     #[error("DAT {path:?} is not usable: {reason}")]
-    DatInvalid { path: Option<PathBuf>, reason: String },
+    DatInvalid {
+        path: Option<PathBuf>,
+        reason: String,
+    },
 
     /// Configuration is missing, malformed, or refers to something absent.
     #[error("config: {reason}")]
@@ -46,21 +52,31 @@ fn display_path(path: &Option<PathBuf>) -> String {
 
 impl Error {
     pub fn dat(reason: impl Into<String>) -> Self {
-        Error::Dat { path: None, reason: reason.into() }
+        Error::Dat {
+            path: None,
+            reason: reason.into(),
+        }
     }
 
     /// Wrap an I/O error with context about where it happened.
     pub fn io(what: impl Into<String>, e: std::io::Error) -> Self {
-        Error::Io { reason: format!("{}: {e}", what.into()) }
+        Error::Io {
+            reason: format!("{}: {e}", what.into()),
+        }
     }
 
     pub fn not_implemented(feature: impl Into<String>) -> Self {
-        Error::NotImplemented { feature: feature.into() }
+        Error::NotImplemented {
+            feature: feature.into(),
+        }
     }
 
     /// SR-* refusal helper, e.g. `Error::refused("SR-7", "destination escapes library")`.
     pub fn refused(rule: impl Into<String>, reason: impl Into<String>) -> Self {
-        Error::Refused { rule: rule.into(), reason: reason.into() }
+        Error::Refused {
+            rule: rule.into(),
+            reason: reason.into(),
+        }
     }
 }
 
@@ -72,8 +88,13 @@ mod tests {
     fn messages_are_actionable() {
         let e = Error::dat("unexpected token at line 12");
         assert_eq!(e.to_string(), "DAT <memory>: unexpected token at line 12");
-        let e = Error::Dat { path: Some("/dats/snes.dat".into()), reason: "bad".into() };
+        let e = Error::Dat {
+            path: Some("/dats/snes.dat".into()),
+            reason: "bad".into(),
+        };
         assert_eq!(e.to_string(), "DAT /dats/snes.dat: bad");
-        assert!(Error::not_implemented("crm scan").to_string().contains("crm scan"));
+        assert!(Error::not_implemented("crm scan")
+            .to_string()
+            .contains("crm scan"));
     }
 }

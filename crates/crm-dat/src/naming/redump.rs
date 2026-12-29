@@ -14,7 +14,7 @@ use crm_core::naming::{Disc, Lang, ParsedName};
 
 use super::nointro::region_of;
 use super::{
-    Field, Segment, all_in, comma_parts, devstatus_in, head_word, is_date, join_title, scan,
+    all_in, comma_parts, devstatus_in, head_word, is_date, join_title, scan, Field, Segment,
 };
 
 /// Redump uses No-Intro's region spellings plus a few of its own (`UK`).

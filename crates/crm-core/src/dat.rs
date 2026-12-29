@@ -89,7 +89,12 @@ impl DatSet {
     /// keys (FR-DAT-3) and reports; two DATs with the same group+name but a
     /// different version are different revisions.
     pub fn revision_key(&self) -> String {
-        format!("{}:{}:{}", self.group, self.name, self.version.as_deref().unwrap_or("?"))
+        format!(
+            "{}:{}:{}",
+            self.group,
+            self.name,
+            self.version.as_deref().unwrap_or("?")
+        )
     }
 }
 
@@ -200,7 +205,10 @@ pub struct Dat {
 
 impl Dat {
     pub fn new(set: DatSet) -> Self {
-        Dat { set, releases: Vec::new() }
+        Dat {
+            set,
+            releases: Vec::new(),
+        }
     }
 
     pub fn release(&self, id: ReleaseId) -> Option<&Release> {
@@ -213,8 +221,11 @@ impl Dat {
     /// its parent, or a partial excerpt): merge decisions simply fall back to
     /// treating those releases as standalone.
     pub fn parent_links(&self) -> Vec<(ReleaseId, ReleaseId)> {
-        let by_name: HashMap<&str, ReleaseId> =
-            self.releases.iter().map(|r| (r.name.as_str(), r.id)).collect();
+        let by_name: HashMap<&str, ReleaseId> = self
+            .releases
+            .iter()
+            .map(|r| (r.name.as_str(), r.id))
+            .collect();
         self.releases
             .iter()
             .filter_map(|r| {
@@ -227,7 +238,10 @@ impl Dat {
 
     /// Number of releases with no payload hash at all (nodump-ish entries).
     pub fn unhashable_count(&self) -> usize {
-        self.releases.iter().filter(|r| r.payload().is_none()).count()
+        self.releases
+            .iter()
+            .filter(|r| r.payload().is_none())
+            .count()
     }
 }
 
@@ -311,17 +325,26 @@ impl<'a> HashIndex<'a> {
     ) -> Option<Hit<'_>> {
         if let Some(s) = sha1 {
             if let Some(hits) = self.by_sha1.get(s) {
-                return Some(Hit { releases: hits, key: HashKey::Sha1 });
+                return Some(Hit {
+                    releases: hits,
+                    key: HashKey::Sha1,
+                });
             }
         }
         if let Some(m) = md5 {
             if let Some(hits) = self.by_md5.get(m) {
-                return Some(Hit { releases: hits, key: HashKey::Md5 });
+                return Some(Hit {
+                    releases: hits,
+                    key: HashKey::Md5,
+                });
             }
         }
         if let (Some(crc), Some(size)) = (crc32, size) {
             if let Some(hits) = self.by_crc_size.get(&(crc, size)) {
-                return Some(Hit { releases: hits, key: HashKey::Crc32Size });
+                return Some(Hit {
+                    releases: hits,
+                    key: HashKey::Crc32Size,
+                });
             }
         }
         None
@@ -360,7 +383,11 @@ mod tests {
         dat.set.version = Some("20240317-070131".into());
         for (name, parent, sha) in [
             ("Super Metroid (USA, Europe)", None, "a1"),
-            ("Super Metroid (Japan)", Some("Super Metroid (USA, Europe)"), "a2"),
+            (
+                "Super Metroid (Japan)",
+                Some("Super Metroid (USA, Europe)"),
+                "a2",
+            ),
             ("Super Metroid (USA) [b]", None, "a3"),
         ] {
             dat.releases.push(Release {
@@ -408,9 +435,14 @@ mod tests {
         let idx = HashIndex::build(&dat);
 
         // sha1 present: wins even though md5/crc are also available.
-        let hit = idx.lookup(Some("a2"), Some("m1"), Some(0xABCD_1234), Some(1_000_000)).unwrap();
+        let hit = idx
+            .lookup(Some("a2"), Some("m1"), Some(0xABCD_1234), Some(1_000_000))
+            .unwrap();
         assert_eq!(hit.key, HashKey::Sha1);
-        assert_eq!(dat.release(hit.releases[0]).unwrap().name, "Super Metroid (Japan)");
+        assert_eq!(
+            dat.release(hit.releases[0]).unwrap().name,
+            "Super Metroid (Japan)"
+        );
 
         // No sha1: md5 matches all three releases that share it.
         let hit = idx.lookup(None, Some("m1"), None, None).unwrap();
@@ -418,7 +450,9 @@ mod tests {
         assert_eq!(hit.releases.len(), 3);
 
         // Only crc+size: still resolves.
-        let hit = idx.lookup(None, None, Some(0xABCD_1234), Some(1_000_000)).unwrap();
+        let hit = idx
+            .lookup(None, None, Some(0xABCD_1234), Some(1_000_000))
+            .unwrap();
         assert_eq!(hit.key, HashKey::Crc32Size);
         assert_eq!(hit.releases.len(), 3);
 
@@ -494,7 +528,9 @@ mod disc_tests {
         dat.releases.push(disc_set());
         let idx = HashIndex::build(&dat);
         for want in ["sha-Some Game.cue", "sha-Some Game (Track 01).bin"] {
-            let hit = idx.lookup(Some(want), None, None, None).expect("cue/track hashes must be indexed");
+            let hit = idx
+                .lookup(Some(want), None, None, None)
+                .expect("cue/track hashes must be indexed");
             assert_eq!(hit.releases.len(), 1);
         }
         assert_eq!(dat.unhashable_count(), 0);

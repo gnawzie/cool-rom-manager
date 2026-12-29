@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use crm_core::config::{Config, SourceMode};
 use crm_core::dat::{Dat, DatGroup, HashIndex, ReleaseId};
 use crm_core::matching::{
-    Classification, FileHashes, Matcher, Tier, missing_releases, verdict_release,
+    missing_releases, verdict_release, Classification, FileHashes, Matcher, Tier,
 };
 use crm_core::plan::{Layout, SkipReason, Step};
 use crm_core::verdict::Verdict;

@@ -9,10 +9,10 @@
 
 use std::path::{Path, PathBuf};
 
-use crm_core::Result;
 use crm_core::config::SourceMode;
 use crm_core::matching::Tier;
 use crm_core::plan::{self, Candidate, Collision, Layout, Plan, SkipReason, Step};
+use crm_core::Result;
 
 /// Build the plan for filing `candidates` into `layout`.
 ///

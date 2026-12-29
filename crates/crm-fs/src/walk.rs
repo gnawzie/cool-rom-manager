@@ -44,9 +44,13 @@ impl Walked {
 ///
 /// Sorted, so reports are reproducible across runs and machines.
 pub fn walk(root: &Path) -> Result<Walked> {
-    let meta = fs::metadata(root).map_err(|e| crm_core::Error::io(root.display().to_string(), e))?;
+    let meta =
+        fs::metadata(root).map_err(|e| crm_core::Error::io(root.display().to_string(), e))?;
     if !meta.is_dir() {
-        return Err(crm_core::Error::refused("input", format!("{}: not a directory", root.display())));
+        return Err(crm_core::Error::refused(
+            "input",
+            format!("{}: not a directory", root.display()),
+        ));
     }
 
     let mut files = Vec::new();
@@ -61,7 +65,10 @@ pub fn walk(root: &Path) -> Result<Walked> {
         let entries = match fs::read_dir(&dir) {
             Ok(e) => e,
             Err(e) => {
-                errors.push(WalkError { path: dir, reason: e.to_string() });
+                errors.push(WalkError {
+                    path: dir,
+                    reason: e.to_string(),
+                });
                 continue;
             }
         };
@@ -69,7 +76,10 @@ pub fn walk(root: &Path) -> Result<Walked> {
             let entry = match entry {
                 Ok(e) => e,
                 Err(e) => {
-                    errors.push(WalkError { path: dir.clone(), reason: e.to_string() });
+                    errors.push(WalkError {
+                        path: dir.clone(),
+                        reason: e.to_string(),
+                    });
                     continue;
                 }
             };
@@ -111,9 +121,20 @@ mod tests {
         fs::write(root.join("b/deep/nested.sfc"), b"n").unwrap();
 
         let walked = walk(root).unwrap();
-        let rel: Vec<&Path> = walked.files.iter().map(|p| p.strip_prefix(root).unwrap()).collect();
+        let rel: Vec<&Path> = walked
+            .files
+            .iter()
+            .map(|p| p.strip_prefix(root).unwrap())
+            .collect();
         // Sorted by path, so the output of two runs is comparable.
-        assert_eq!(rel, [Path::new("a.sfc"), Path::new("b/deep/nested.sfc"), Path::new("z.sfc")]);
+        assert_eq!(
+            rel,
+            [
+                Path::new("a.sfc"),
+                Path::new("b/deep/nested.sfc"),
+                Path::new("z.sfc")
+            ]
+        );
         assert!(walked.errors.is_empty());
     }
 

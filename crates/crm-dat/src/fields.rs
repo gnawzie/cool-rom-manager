@@ -53,7 +53,11 @@ fn clean(raw: &str) -> Option<String> {
         .or_else(|| s.strip_prefix("0X"))
         .unwrap_or(&s)
         .to_string();
-    if s.is_empty() { None } else { Some(s) }
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
 }
 
 /// Role of a component, inferred from its name when the DAT does not say.

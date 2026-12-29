@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 
 use crm_core::dat::{Dat, Release, ReleaseId};
-use crm_core::matching::{FileHashes, Matcher, Tier, missing_releases, verdict_release};
+use crm_core::matching::{missing_releases, verdict_release, FileHashes, Matcher, Tier};
 use crm_identify::Identified;
 
 /// One file whose bytes do not match the DAT release its name claims.

@@ -11,8 +11,8 @@
 use crm_core::naming::{Devstatus, Disc, Lang, ParsedName, Region};
 
 use super::{
-    Field, Segment, all_in, comma_parts, devstatus_in, has_trailing_number, head_word, is_date,
-    join_title, scan,
+    all_in, comma_parts, devstatus_in, has_trailing_number, head_word, is_date, join_title, scan,
+    Field, Segment,
 };
 
 /// Region spellings No-Intro uses: full names. Single-letter codes belong to

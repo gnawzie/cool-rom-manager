@@ -417,7 +417,7 @@ mod tests {
         let mut out = Vec::new();
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&[0; 8]); // header padding (ignored)
-        // Entry 1: full hash set as raw bytes + metadata we drop.
+                                        // Entry 1: full hash set as raw bytes + metadata we drop.
         let mut e1 = Vec::new();
         enc_map(
             &mut e1,
