@@ -287,6 +287,10 @@ fn with_sevenz_entry<R>(
                 }
                 Ok(false)
             } else {
+                // Solid folders decode sequentially: an unconsumed entry
+                // leaves the shared stream misaligned, so the next entry
+                // would decode garbage. Drain skipped entries first.
+                let _ = io::copy(decompressed, &mut io::sink());
                 Ok(true)
             }
         })
@@ -521,14 +525,12 @@ mod tests {
         let d = dir();
         let zip = d.path().join("pack.zip");
         make_zip(&zip, &[("a.sfc", b"a", CompressionMethod::Stored)]);
-        assert!(
-            hash_member(&ArchiveMember {
-                archive: zip,
-                kind: ArchiveKind::Zip,
-                name: "nope.sfc".into(),
-            })
-            .is_err()
-        );
+        assert!(hash_member(&ArchiveMember {
+            archive: zip,
+            kind: ArchiveKind::Zip,
+            name: "nope.sfc".into(),
+        })
+        .is_err());
         assert!(list(&d.path().join("absent.zip")).is_err());
     }
 
@@ -616,6 +618,47 @@ mod tests {
         assert_eq!(out, b"hello");
     }
 
+    /// Regression: members after the first live in the same solid
+    /// folder, so hashing them only works if skipped entries are
+    /// drained before the target entry decodes.
+    #[test]
+    fn hashes_and_copies_later_members_of_a_solid_7z() {
+        let d = dir();
+        let sevenz = d.path().join("pack.7z");
+        make_sevenz(
+            &sevenz,
+            &[
+                ("first.sfc", b"first"),
+                ("middle.sfc", b"middle"),
+                ("last.sfc", b"hello world"),
+            ],
+            &[],
+        );
+
+        let hashes = hash_member(&ArchiveMember {
+            archive: sevenz.clone(),
+            kind: ArchiveKind::SevenZip,
+            name: "last.sfc".into(),
+        })
+        .unwrap();
+        assert_eq!(
+            hashes.sha1.as_deref(),
+            Some("2aae6c35c94fcfb415dbe95f408b9ce91ee846ed"),
+            "last member must hash to its own bytes"
+        );
+        let mut out = Vec::new();
+        copy_member(
+            &ArchiveMember {
+                archive: sevenz,
+                kind: ArchiveKind::SevenZip,
+                name: "middle.sfc".into(),
+            },
+            &mut out,
+        )
+        .unwrap();
+        assert_eq!(out, b"middle");
+    }
+
     #[test]
     fn sevenz_traversal_and_directories_are_not_listed() {
         let d = dir();
@@ -672,14 +715,12 @@ mod tests {
         let d = dir();
         let sevenz = d.path().join("pack.7z");
         make_sevenz(&sevenz, &[("a.sfc", b"a")], &[]);
-        assert!(
-            hash_member(&ArchiveMember {
-                archive: sevenz,
-                kind: ArchiveKind::SevenZip,
-                name: "nope.sfc".into(),
-            })
-            .is_err()
-        );
+        assert!(hash_member(&ArchiveMember {
+            archive: sevenz,
+            kind: ArchiveKind::SevenZip,
+            name: "nope.sfc".into(),
+        })
+        .is_err());
     }
 
     #[test]
