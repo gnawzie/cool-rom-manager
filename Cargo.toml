@@ -40,6 +40,8 @@ toml = "0.8"
 tracing = "0.1"
 zip = "2"
 sevenz-rust = "0.6"
+tar = "0.4"
+xz2 = "0.1"
 
 [profile.release]
 # Long runs over large collections: keep it simple until profiling says otherwise.

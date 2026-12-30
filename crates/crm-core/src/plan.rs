@@ -194,6 +194,7 @@ impl Expectation {
 pub enum ArchiveKind {
     Zip,
     SevenZip,
+    TarXz,
 }
 
 /// One entry inside an archive, addressable as `container!inner/path`
@@ -238,6 +239,9 @@ pub struct Candidate {
     pub component: Option<String>,
     /// How many files the matched release has in total (1 = a single file).
     pub components: usize,
+    /// Header bytes to strip on write (FR-DAT-7), from the matched
+    /// component's DAT header.
+    pub strip: Option<u64>,
 }
 
 impl Candidate {
@@ -310,6 +314,8 @@ pub enum Step {
         release_source: bool,
         /// Set when the bytes live inside an archive.
         member: Option<ArchiveMember>,
+        /// Leading bytes to drop when writing (FR-DAT-7 header strip).
+        strip: Option<u64>,
     },
     /// Deliberately does nothing; kept in the plan so the report can explain it.
     Skip { source: PathBuf, reason: SkipReason },
@@ -344,6 +350,7 @@ impl Plan {
                 expect,
                 release_source,
                 member,
+                ..
             } => Some((
                 source.as_path(),
                 destination.as_path(),
@@ -391,6 +398,7 @@ pub fn decide(
     expect: Expectation,
     release_source: bool,
     member: Option<ArchiveMember>,
+    strip: Option<u64>,
     collision: Collision,
 ) -> Step {
     match collision {
@@ -400,6 +408,7 @@ pub fn decide(
             expect,
             release_source,
             member,
+            strip,
         },
         // SR-8: identical bytes already filed — re-running changes nothing.
         Collision::Identical => Step::Skip {
@@ -541,6 +550,7 @@ mod tests {
             expect.clone(),
             false,
             None,
+            None,
             Collision::Absent,
         );
         assert!(step.writes());
@@ -551,6 +561,7 @@ mod tests {
             dest.clone(),
             expect.clone(),
             false,
+            None,
             None,
             Collision::Identical,
         );
@@ -569,6 +580,7 @@ mod tests {
             dest.clone(),
             expect,
             false,
+            None,
             None,
             Collision::Different,
         );
@@ -596,6 +608,7 @@ mod tests {
             expect.clone(),
             false,
             None,
+            None,
             Collision::Absent,
         ));
         assert!(!plan.releases_sources());
@@ -606,6 +619,7 @@ mod tests {
             "/lib/snes/b".into(),
             expect,
             true,
+            None,
             None,
             Collision::Absent,
         ));

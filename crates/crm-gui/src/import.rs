@@ -64,6 +64,7 @@ pub struct ImportInputs {
     pub library: PathBuf,
     pub group: String,
     pub mode: SourceMode,
+    pub post: crm_fs::execute::PostProcess,
 }
 
 impl ImportState {
@@ -92,6 +93,7 @@ impl ImportState {
             } else {
                 SourceMode::Copy
             },
+            post: crm_fs::execute::PostProcess::default(),
         })
     }
 }
@@ -379,6 +381,8 @@ pub fn run_apply(inputs: ImportInputs, plan: Plan) -> Result<ImportReport, Strin
         false,
     )
     .map_err(|e| format!("applying plan: {e}"))?;
+    let mut report = report;
+    crm_fs::execute::finalize(&mut report, &inputs.post);
     Ok(ImportReport {
         committed: report.committed.len(),
         released: report.released.len(),
@@ -448,6 +452,7 @@ mod tests {
             library: dir.path().join("library"),
             group: "custom".to_string(),
             mode,
+            post: crm_fs::execute::PostProcess::default(),
         };
         (dir, inputs)
     }

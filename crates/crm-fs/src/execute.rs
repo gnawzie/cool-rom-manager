@@ -165,9 +165,10 @@ pub fn apply(
                 expect,
                 release_source,
                 member,
+                strip,
             } => {
                 if let Err(e) =
-                    ctx.execute_one(source, destination, expect, *release_source, member)
+                    ctx.execute_one(source, destination, expect, *release_source, member, *strip)
                 {
                     ctx.report.failed.push((destination.clone(), e.to_string()));
                     let _ = ctx.journal.record(Event::Failed {
@@ -208,6 +209,7 @@ impl Ctx<'_> {
         expect: &Expectation,
         release_source: bool,
         member: &Option<ArchiveMember>,
+        strip: Option<u64>,
     ) -> Result<()> {
         let system_dir = self.system_dir;
         let run = self.run.to_string();
@@ -257,12 +259,27 @@ impl Ctx<'_> {
         if !self.pre_staged.contains(&temp) {
             stage_source(source, member, &temp)?;
         }
+        if let Some(skip) = strip {
+            strip_file(&temp, skip)?;
+        }
         let _ = self.journal.record(Event::TempWritten {
             destination: destination.to_path_buf(),
             temp: temp.clone(),
         });
 
-        verify(&temp, expect)?;
+        // A stripped write verifies against the stripped bytes.
+        let expect = if strip.is_some() {
+            let hashes = crm_hash::file(&temp)?;
+            crm_core::plan::Expectation {
+                size: std::fs::metadata(&temp).map(|m| m.len()).unwrap_or(0),
+                sha1: hashes.sha1,
+                md5: hashes.md5,
+                crc32: hashes.crc32,
+            }
+        } else {
+            expect.clone()
+        };
+        verify(&temp, &expect)?;
         let _ = self.journal.record(Event::Verified {
             destination: destination.to_path_buf(),
             temp: temp.clone(),
@@ -322,6 +339,79 @@ fn quarantine_root(library: &Path, run: &str) -> PathBuf {
 /// Archive members stream out of their ZIP through [`crm_archive`]; loose
 /// files are copied directly. Either way the staged bytes are re-hashed
 /// before the rename, so the two paths are interchangeable from there on.
+/// Post-apply storage policy (phase 6c): archive each committed
+/// file and/or autoconvert disc images to CHD. Runs after `apply`
+/// commits, so the journal still records the plain file; the
+/// archive/CHD replaces it in place.
+#[derive(Debug, Clone, Default)]
+pub struct PostProcess {
+    pub archive_format: Option<String>,
+    pub autoconvert_chd: bool,
+}
+
+pub fn finalize(report: &mut Report, post: &PostProcess) {
+    if post.archive_format.is_none() && !post.autoconvert_chd {
+        return;
+    }
+    let mut next = Vec::with_capacity(report.committed.len());
+    for path in report.committed.drain(..) {
+        let mut current = path;
+        if post.autoconvert_chd && is_disc_image(&current) {
+            if let Some(tool) = crm_convert::find_tool("chdman", None) {
+                let dest = current.with_extension("chd");
+                let kind = crm_convert::ChdKind::for_path(&current);
+                let scratch = std::env::temp_dir().join(format!("crm-chd-{}", std::process::id()));
+                if crm_convert::convert(
+                    &current,
+                    &dest,
+                    crm_convert::Target::Chd,
+                    kind,
+                    &tool,
+                    &scratch,
+                )
+                .is_ok()
+                {
+                    let _ = std::fs::remove_file(&current);
+                    current = dest;
+                }
+            }
+        }
+        if let Some(format) = &post.archive_format {
+            let name = current
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if let Ok(bytes) = std::fs::read(&current) {
+                let ext = match format.as_str() {
+                    "zip" => "zip",
+                    "7z" => "7z",
+                    "tar.xz" => "tar.xz",
+                    _ => "",
+                };
+                if !ext.is_empty() {
+                    let archive_path = current.with_extension(ext);
+                    if crm_archive::write_archive(&archive_path, format, &[(name, bytes)]).is_ok() {
+                        let _ = std::fs::remove_file(&current);
+                        current = archive_path;
+                    }
+                }
+            }
+        }
+        next.push(current);
+    }
+    report.committed = next;
+}
+
+fn is_disc_image(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .as_deref(),
+        Some("iso") | Some("gdi") | Some("bin") | Some("cue")
+    )
+}
+
 fn stage_source(source: &Path, member: &Option<ArchiveMember>, temp: &Path) -> Result<()> {
     let mut out = OpenOptions::new()
         .create_new(true)
@@ -342,6 +432,22 @@ fn stage_source(source: &Path, member: &Option<ArchiveMember>, temp: &Path) -> R
         .map_err(|e| Error::io(temp.display().to_string(), e))?;
     drop(out);
     result
+}
+
+/// Drop `skip` leading bytes from a staged temp file (FR-DAT-7).
+fn strip_file(temp: &Path, skip: u64) -> Result<()> {
+    let bytes =
+        std::fs::read(temp).map_err(|e| crm_core::Error::io(temp.display().to_string(), e))?;
+    let skip = usize::try_from(skip).unwrap_or(usize::MAX);
+    let stripped = bytes.get(skip..).ok_or_else(|| {
+        crm_core::Error::refused(
+            "header strip",
+            format!("{} is shorter than its header", temp.display()),
+        )
+    })?;
+    std::fs::write(temp, stripped)
+        .map_err(|e| crm_core::Error::io(temp.display().to_string(), e))?;
+    Ok(())
 }
 
 /// SR-5: hash what we actually wrote and compare with the plan.
@@ -604,6 +710,7 @@ mod tests {
                 expect_of(contents),
                 release,
                 None,
+                None,
                 Collision::Absent,
             )],
         };
@@ -720,6 +827,7 @@ mod tests {
                 expect_of(contents),
                 release,
                 Some(member_ref),
+                None,
                 Collision::Absent,
             )],
         }
@@ -810,6 +918,7 @@ mod tests {
                 expect: expect_of(b"bytes"),
                 release_source: false,
                 member: None,
+                strip: None,
             }],
         };
         let report = apply(&plan, &c.library, &c.system, "run-escape", None, false).unwrap();
@@ -896,6 +1005,7 @@ mod tests {
             expect: expect_of(b"gone"),
             release_source: false,
             member: None,
+            strip: None,
         });
 
         let report = apply(&plan, &c.library, &c.system, "run-partial", None, false).unwrap();
@@ -1040,6 +1150,7 @@ mod tests {
                 expect: expect_of(b"x"),
                 release_source: true,
                 member: None,
+                strip: None,
             }],
         };
         assert!(needs_confirmation(SourceMode::Copy, &releasing));

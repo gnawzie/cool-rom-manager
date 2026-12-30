@@ -55,6 +55,7 @@ impl Default for SystemsState {
 }
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 pub enum SystemsMessage {
     Reload,
     AddIdChanged(String),
@@ -168,6 +169,10 @@ pub fn update(state: &mut SystemsState, message: SystemsMessage) -> Task<Systems
                 library,
                 group,
                 mode: SourceMode::Copy,
+                post: crm_fs::execute::PostProcess {
+                    archive_format: Some(config.general.archive_format.clone()),
+                    autoconvert_chd: config.general.autoconvert_chd,
+                },
             };
             Task::perform(
                 async move {
@@ -379,7 +384,7 @@ pub fn view(state: &SystemsState) -> Element<'_, SystemsMessage> {
     );
 
     if let Some(status) = &state.status {
-        body.push(text(format!("{status}")).size(14).into());
+        body.push(text(status.clone()).size(14).into());
     }
     if let Some(error) = &state.error {
         body.push(text(format!("Error: {error}")).size(14).into());

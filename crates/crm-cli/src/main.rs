@@ -116,6 +116,12 @@ enum Command {
         /// Render the plan and write nothing — not even a journal.
         #[arg(long)]
         dry_run: bool,
+        /// Archive each committed file in this format: zip | 7z | tar.xz.
+        #[arg(long)]
+        archive_format: Option<String>,
+        /// Autoconvert disc images (.iso/.cue/.gdi/.bin) to .chd.
+        #[arg(long)]
+        autoconvert_chd: bool,
         /// Confirm a move (releasing sources). Required for moves.
         #[arg(long)]
         yes: bool,
@@ -471,6 +477,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             dry_run,
             yes,
             jobs,
+            archive_format,
+            autoconvert_chd,
         } => {
             let ((dat, group), legacy) = commands::resolve_dats(
                 dat,
@@ -512,6 +520,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 dry_run,
                 yes,
                 jobs.unwrap_or_else(default_jobs),
+                &crm_fs::execute::PostProcess {
+                    archive_format,
+                    autoconvert_chd,
+                },
             )
         }
         Command::Sources { config } => commands::sources(config.as_deref(), collection.as_deref()),

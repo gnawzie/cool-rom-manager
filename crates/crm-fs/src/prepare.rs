@@ -73,6 +73,7 @@ pub fn build(
             candidate.expect(),
             release_source,
             candidate.member.clone(),
+            candidate.strip,
             collision,
         ));
     }
@@ -177,6 +178,7 @@ mod tests {
             ),
             classification,
             release: Some("Game (USA)".into()),
+            strip: None,
             component: component.map(str::to_string),
             components: usize::from(component.is_some()),
         }

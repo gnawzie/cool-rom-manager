@@ -20,6 +20,7 @@
 pub mod config;
 pub mod dat;
 pub mod error;
+pub mod header;
 pub mod matching;
 pub mod naming;
 pub mod plan;

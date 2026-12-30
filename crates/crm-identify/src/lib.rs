@@ -535,16 +535,17 @@ pub mod survey {
             );
             let classification = matcher.classify(&hashes);
             let hit = verdict_release(&classification.verdict);
-            let (release, component, components) = hit
+            let (release, component, components, strip) = hit
                 .and_then(|id| tier_dat(matcher, &classification).and_then(|d| d.release(id)))
                 .map(|r| {
                     (
                         Some(r.name.clone()),
                         r.payload().map(|c| c.name.clone()),
                         r.components.len(),
+                        r.payload().and_then(crm_core::header::strip_size_for),
                     )
                 })
-                .unwrap_or((None, None, 0));
+                .unwrap_or((None, None, 0, None));
             candidates.push(Candidate {
                 source: identified.path,
                 member: identified.member,
@@ -553,6 +554,7 @@ pub mod survey {
                 release,
                 component,
                 components,
+                strip,
             });
         }
         Ok(Inventory {

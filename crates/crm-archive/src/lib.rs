@@ -75,6 +75,7 @@ pub fn list(archive: &Path) -> Result<Vec<MemberInfo>> {
     match sniff(archive)? {
         ArchiveKind::SevenZip => list_sevenz(archive),
         ArchiveKind::Zip => list_zip(archive),
+        ArchiveKind::TarXz => list_tarxz(archive),
     }
 }
 
@@ -87,12 +88,14 @@ fn sniff(path: &Path) -> Result<ArchiveKind> {
         .map_err(|e| Error::io(path.display().to_string(), e))?;
     if n >= 6 && magic == *b"7z\xBC\xAF\x27\x1C" {
         Ok(ArchiveKind::SevenZip)
+    } else if n >= 6 && magic == *b"\xFD7zXZ\x00" {
+        Ok(ArchiveKind::TarXz)
     } else if n >= 4 && matches!(&magic[..4], b"PK\x03\x04" | b"PK\x05\x06" | b"PK\x07\x08") {
         Ok(ArchiveKind::Zip)
     } else {
         Err(Error::refused(
             "archive",
-            format!("{} is neither a ZIP nor a 7z archive", path.display()),
+            format!("{} is neither a ZIP, 7z nor tar.xz archive", path.display()),
         ))
     }
 }
@@ -121,6 +124,7 @@ fn list_zip(archive: &Path) -> Result<Vec<MemberInfo>> {
 pub fn hash_member(member: &ArchiveMember) -> Result<crm_hash::Hashes> {
     match member.kind {
         ArchiveKind::Zip => hash_zip_member(member),
+        ArchiveKind::TarXz => hash_tarxz_member(member),
         ArchiveKind::SevenZip => with_sevenz_entry(member, |reader| {
             crm_hash::Hashes::digest(reader).map_err(|e| Error::io(member.display(), e))
         }),
@@ -216,11 +220,149 @@ pub fn extract_sevenz_members(archive: &Path, wanted: &[(String, PathBuf)]) -> R
 pub fn copy_member<W: Write>(member: &ArchiveMember, out: &mut W) -> Result<()> {
     match member.kind {
         ArchiveKind::Zip => copy_zip_member(member, out),
+        ArchiveKind::TarXz => copy_tarxz_member(member, out),
         ArchiveKind::SevenZip => with_sevenz_entry(member, |reader| {
             io::copy(reader, out)
                 .map(|_| ())
                 .map_err(|e| Error::io(member.display(), e))
         }),
+    }
+}
+
+fn open_tarxz(archive: &Path) -> Result<tar::Archive<xz2::read::XzDecoder<BufReader<File>>>> {
+    let file = File::open(archive).map_err(|e| Error::io(archive.display().to_string(), e))?;
+    let decoder = xz2::read::XzDecoder::new(BufReader::new(file));
+    Ok(tar::Archive::new(decoder))
+}
+
+fn tar_entry_path<R: Read>(entry: &tar::Entry<R>) -> Option<String> {
+    let path = entry.path().ok()?;
+    let name = path.to_string_lossy().into_owned();
+    if name.starts_with('/') || name.split('/').any(|part| part == "..") {
+        return None;
+    }
+    Some(name)
+}
+
+fn list_tarxz(archive: &Path) -> Result<Vec<MemberInfo>> {
+    let mut tar = open_tarxz(archive)?;
+    let mut out = Vec::new();
+    for entry in tar
+        .entries()
+        .map_err(|e| Error::io(archive.display().to_string(), e))?
+    {
+        let entry = entry.map_err(|e| Error::io(archive.display().to_string(), e))?;
+        if entry.header().entry_type().is_file() {
+            if let Some(name) = tar_entry_path(&entry) {
+                out.push(MemberInfo {
+                    name,
+                    size: entry.size(),
+                    compressed_size: 0,
+                    encrypted: false,
+                });
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn with_tarxz_entry<R>(
+    member: &ArchiveMember,
+    f: impl FnOnce(&mut dyn Read) -> Result<R>,
+) -> Result<R> {
+    let mut tar = open_tarxz(&member.archive)?;
+    for entry in tar.entries().map_err(|e| Error::io(member.display(), e))? {
+        let mut entry = entry.map_err(|e| Error::io(member.display(), e))?;
+        if entry.header().entry_type().is_file()
+            && tar_entry_path(&entry).as_deref() == Some(member.name.as_str())
+        {
+            return f(&mut entry);
+        }
+    }
+    Err(Error::refused(
+        "archive member",
+        format!("{} has no member {}", member.archive.display(), member.name),
+    ))
+}
+
+fn hash_tarxz_member(member: &ArchiveMember) -> Result<crm_hash::Hashes> {
+    with_tarxz_entry(member, |reader| {
+        crm_hash::Hashes::digest(reader).map_err(|e| Error::io(member.display(), e))
+    })
+}
+
+fn copy_tarxz_member<W: Write>(member: &ArchiveMember, out: &mut W) -> Result<()> {
+    with_tarxz_entry(member, |reader| {
+        io::copy(reader, out)
+            .map(|_| ())
+            .map_err(|e| Error::io(member.display(), e))
+    })
+}
+
+/// Write `entries` (name, bytes) as an archive in `format`
+/// (`zip`, `7z`, or `tar.xz`).
+pub fn write_archive(path: &Path, format: &str, entries: &[(String, Vec<u8>)]) -> Result<()> {
+    match format {
+        "zip" => {
+            let file = File::create(path).map_err(|e| Error::io(path.display().to_string(), e))?;
+            let mut zip = zip::ZipWriter::new(file);
+            for (name, bytes) in entries {
+                zip.start_file(name.clone(), zip::write::SimpleFileOptions::default())
+                    .map_err(|e| zip_err(path, e))?;
+                zip.write_all(bytes)
+                    .map_err(|e| Error::io(path.display().to_string(), e))?;
+            }
+            zip.finish().map_err(|e| zip_err(path, e))?;
+            Ok(())
+        }
+        "7z" => {
+            let scratch =
+                tempfile::tempdir().map_err(|e| Error::io(path.display().to_string(), e))?;
+            let mut writer =
+                sevenz_rust::SevenZWriter::create(path).map_err(|e| sevenz_err(path, e))?;
+            for (i, (name, bytes)) in entries.iter().enumerate() {
+                let src = scratch.path().join(format!("src-{i}"));
+                std::fs::write(&src, bytes)
+                    .map_err(|e| Error::io(path.display().to_string(), e))?;
+                writer
+                    .push_archive_entry(
+                        sevenz_rust::SevenZArchiveEntry::from_path(&src, name.clone()),
+                        Some(
+                            File::open(&src)
+                                .map_err(|e| Error::io(path.display().to_string(), e))?,
+                        ),
+                    )
+                    .map_err(|e| sevenz_err(path, e))?;
+            }
+            writer
+                .finish()
+                .map_err(|e| Error::io(path.display().to_string(), e))?;
+            Ok(())
+        }
+        "tar.xz" => {
+            let file = File::create(path).map_err(|e| Error::io(path.display().to_string(), e))?;
+            let enc = xz2::write::XzEncoder::new(file, 6);
+            let mut tar = tar::Builder::new(enc);
+            for (name, bytes) in entries {
+                let mut header = tar::Header::new_ustar();
+                header
+                    .set_path(name)
+                    .map_err(|e| Error::io(path.display().to_string(), e))?;
+                header.set_size(bytes.len() as u64);
+                header.set_mode(0o644);
+                header.set_entry_type(tar::EntryType::Regular);
+                header.set_cksum();
+                tar.append(&header, io::Cursor::new(bytes.clone()))
+                    .map_err(|e| Error::io(path.display().to_string(), e))?;
+            }
+            tar.finish()
+                .map_err(|e| Error::io(path.display().to_string(), e))?;
+            Ok(())
+        }
+        other => Err(Error::refused(
+            "archive format",
+            format!("{other} (expected zip, 7z or tar.xz)"),
+        )),
     }
 }
 
@@ -756,6 +898,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out, b"middle");
+    }
+
+    #[test]
+    fn write_archive_round_trips_in_all_formats() {
+        for (format, ext) in [("zip", "zip"), ("7z", "7z"), ("tar.xz", "tar.xz")] {
+            let d = dir();
+            let path = d.path().join(format!("pack.{ext}"));
+            write_archive(&path, format, &[("game.sfc".into(), b"hello".to_vec())]).unwrap();
+            let members = list(&path).unwrap();
+            assert_eq!(members.len(), 1, "{format}");
+            assert_eq!(members[0].name, "game.sfc");
+            assert_eq!(members[0].size, 5);
+            let kind = match format {
+                "zip" => ArchiveKind::Zip,
+                "7z" => ArchiveKind::SevenZip,
+                _ => ArchiveKind::TarXz,
+            };
+            let mut out = Vec::new();
+            copy_member(
+                &ArchiveMember {
+                    archive: path,
+                    kind,
+                    name: "game.sfc".into(),
+                },
+                &mut out,
+            )
+            .unwrap();
+            assert_eq!(out, b"hello", "{format}");
+        }
     }
 
     #[test]

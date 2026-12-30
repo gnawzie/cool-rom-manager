@@ -635,6 +635,7 @@ pub fn import(
     dry_run: bool,
     yes: bool,
     jobs: usize,
+    post: &crm_fs::execute::PostProcess,
 ) -> anyhow::Result<()> {
     let primary = load_dat(dat_path, group)?;
     let legacy = match legacy_dat {
@@ -721,8 +722,9 @@ pub fn import(
     }
 
     let run = crm_fs::journal::new_run_id();
-    let report =
+    let mut report =
         crm_fs::execute::apply(&plan, &layout.library, &system_dir, &run, Some(path), false)?;
+    crm_fs::execute::finalize(&mut report, post);
     println!("  committed {} file(s)", report.committed.len());
     println!(
         "  released  {} source(s) into quarantine",
