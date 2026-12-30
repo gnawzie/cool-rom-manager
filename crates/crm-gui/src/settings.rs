@@ -667,6 +667,9 @@ mod tests {
                 library: PathBuf::from("library"),
                 scratch: None,
                 delete_old_dats: false,
+                archive_format: "7z".into(),
+                autoconvert_chd: false,
+                autostrip_headers: false,
             },
             sources: vec![Source {
                 path: PathBuf::from("/dirty"),
@@ -767,7 +770,11 @@ mod tests {
                 .join("config.toml")
                 .to_string_lossy()
                 .into_owned(),
-            draft: Some(Config::default()), // no sources: invalid
+            draft: Some({
+                let mut cfg = Config::default();
+                cfg.general.archive_format = "rar".into(); // unsupported: invalid
+                cfg
+            }),
             ..Default::default()
         };
         let _ = update(&mut state, SettingsMessage::Save);

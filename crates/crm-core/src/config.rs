@@ -43,6 +43,22 @@ pub struct General {
     pub scratch: Option<PathBuf>,
     /// Keep `<name>.dat.old` when a DAT is replaced (Description's storage scheme).
     pub delete_old_dats: bool,
+    /// Archive format for repacked library containers: `zip`, `7z` or
+    /// `tar.xz` (GUI welcome + `crm merge`). Defaults to `7z`.
+    #[serde(default = "default_archive_format")]
+    pub archive_format: String,
+    /// Convert disc images to `.chd` automatically on import when a
+    /// system's `convert_to` is set (GUI welcome).
+    #[serde(default)]
+    pub autoconvert_chd: bool,
+    /// Strip DAT-declared copier headers from headered dumps on import
+    /// (FR-DAT-7; only when the DAT records a header size).
+    #[serde(default)]
+    pub autostrip_headers: bool,
+}
+
+fn default_archive_format() -> String {
+    "7z".into()
 }
 
 impl Default for General {
@@ -53,6 +69,9 @@ impl Default for General {
             // Default false: an old DAT is the only record of what the library
             // was built against, so keeping it is the safe default (FR-DAT-3).
             delete_old_dats: false,
+            archive_format: default_archive_format(),
+            autoconvert_chd: false,
+            autostrip_headers: false,
         }
     }
 }
@@ -282,9 +301,17 @@ impl Config {
     /// before any stage runs. Deliberately strict about unknown fields (they
     /// come from `deny_unknown_fields` at parse time).
     pub fn validate(&self) -> Result<()> {
-        if self.sources.is_empty() {
+        // Sources are optional: a fresh welcome config has none until
+        // the user adds a system and points it at a directory.
+        if !matches!(
+            self.general.archive_format.as_str(),
+            "zip" | "7z" | "tar.xz"
+        ) {
             return Err(Error::Config {
-                reason: "no [[source]] blocks configured".into(),
+                reason: format!(
+                    "general.archive_format {:?} is not zip, 7z or tar.xz",
+                    self.general.archive_format
+                ),
             });
         }
         if self.general.library.as_os_str().is_empty() {
@@ -531,7 +558,8 @@ providers = ["libretro-thumbnails"]
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "previous good file").unwrap();
-        let bad = Config::default(); // no [[source]] blocks: invalid
+        let mut bad = Config::default();
+        bad.general.archive_format = "rar".into(); // not a supported format: invalid
         assert!(bad.save(&path).is_err());
         assert_eq!(
             std::fs::read_to_string(&path).unwrap(),
