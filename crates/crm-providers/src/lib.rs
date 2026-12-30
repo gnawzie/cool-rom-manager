@@ -168,6 +168,38 @@ pub fn fetch(source: &Source, dat_dir: &Path, scratch: &Path) -> Result<FetchRep
     })
 }
 
+/// Result of a metadata DAT fetch.
+#[derive(Debug, Default)]
+pub struct MetadatReport {
+    pub fetched: Vec<PathBuf>,
+    pub missing: Vec<String>,
+}
+
+/// Fetch the libretro-database metadat DATs for `official_name`
+/// (developer/publisher/genre/releasemonth) into `dat_dir/metadat/`.
+/// Each file is verified to parse before it is installed; a 404
+/// (system has no such metadat) is recorded as missing, not an error.
+pub fn fetch_metadat(official_name: &str, dat_dir: &Path) -> Result<MetadatReport, String> {
+    let dest_dir = dat_dir.join("metadat");
+    std::fs::create_dir_all(&dest_dir).map_err(|e| format!("{}: {e}", dest_dir.display()))?;
+    let mut report = MetadatReport::default();
+    for kind in ["developer", "publisher", "genre", "releasemonth"] {
+        let url = format!("{LIBRETRO_BASE}/metadat/{kind}/{official_name}.dat");
+        let dest = dest_dir.join(format!("{kind}-{official_name}.dat"));
+        match http_get(&url) {
+            Ok(bytes) => {
+                crm_dat::load(bytes.as_slice(), DatGroup::Libretro)
+                    .map_err(|e| format!("{url}: fetched file does not parse: {e}"))?;
+                std::fs::write(&dest, &bytes).map_err(|e| format!("{}: {e}", dest.display()))?;
+                report.fetched.push(dest);
+            }
+            Err(e) if e.contains("404") => report.missing.push(kind.to_string()),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(report)
+}
+
 /// Redump serves a zip containing the DAT; extract the first
 /// `.xml` or `.dat` member. (Uses the `zip` crate directly rather than
 /// crm-archive's listing, which is built for ROM containers.)

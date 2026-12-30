@@ -19,6 +19,7 @@ mod onboarding;
 mod phase4;
 mod settings;
 mod store_screens;
+mod systems;
 
 use import::{ImportMessage, ImportState};
 use onboarding::{WelcomeMessage, WelcomeState};
@@ -27,6 +28,7 @@ use settings::{SettingsMessage, SettingsState};
 use store_screens::{
     ExportMessage, ExportState, MergeMessage, MergeState, VerifyMessage, VerifyState,
 };
+use systems::{SystemsMessage, SystemsState};
 
 use crm_core::dat::Dat;
 use crm_core::dat::ReleaseId;
@@ -81,6 +83,7 @@ fn main() -> iced::Result {
 enum Screen {
     #[default]
     Welcome,
+    Systems,
     Library,
     Import,
     Verify,
@@ -122,6 +125,7 @@ struct App {
     art: ArtState,
     settings: SettingsState,
     welcome: WelcomeState,
+    systems: SystemsState,
 }
 
 #[derive(Debug, Clone)]
@@ -141,6 +145,7 @@ enum Message {
     Art(ArtMessage),
     Settings(SettingsMessage),
     Welcome(WelcomeMessage),
+    Systems(SystemsMessage),
 }
 
 fn update(state: &mut App, message: Message) -> Task<Message> {
@@ -150,6 +155,9 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             if screen == Screen::Settings && state.settings.draft.is_none() {
                 state.settings.path = "config.toml".to_string();
                 state.settings.load_from_disk();
+            }
+            if screen == Screen::Systems && state.systems.config.is_none() {
+                state.systems.load();
             }
             Task::none()
         }
@@ -167,7 +175,9 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
             WelcomeMessage::Done(Ok(path)) => {
                 state.settings.path = path.to_string_lossy().into_owned();
                 state.settings.draft = None;
-                state.screen = Screen::Dats;
+                state.systems.path = path.to_string_lossy().into_owned();
+                state.systems.load();
+                state.screen = Screen::Systems;
                 Task::none()
             }
             other => Task::map(
@@ -229,6 +239,10 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
         Message::Art(message) => {
             Task::map(phase4::art_update(&mut state.art, message), Message::Art)
         }
+        Message::Systems(message) => Task::map(
+            systems::update(&mut state.systems, message),
+            Message::Systems,
+        ),
         Message::ScanDone(result) => {
             state.scanning = false;
             match result {
@@ -245,6 +259,7 @@ fn update(state: &mut App, message: Message) -> Task<Message> {
 
 fn view(state: &App) -> Element<'_, Message> {
     let nav = column![
+        nav_button(state, Screen::Systems, "Systems"),
         nav_button(state, Screen::Library, "Library"),
         nav_button(state, Screen::Import, "Import"),
         nav_button(state, Screen::Verify, "Verify"),
@@ -260,6 +275,7 @@ fn view(state: &App) -> Element<'_, Message> {
     .padding(16);
 
     let content: Element<'_, Message> = match state.screen {
+        Screen::Systems => systems::view(&state.systems).map(Message::Systems),
         Screen::Library => library_view(state),
         Screen::Import => import::view(&state.import).map(Message::Import),
         Screen::Verify => store_screens::verify_view(&state.verify).map(Message::Verify),
@@ -305,6 +321,7 @@ fn view(state: &App) -> Element<'_, Message> {
 fn screen_title(screen: Screen) -> &'static str {
     match screen {
         Screen::Welcome => "Welcome",
+        Screen::Systems => "Systems",
         Screen::Library => "Library",
         Screen::Import => "Import",
         Screen::Verify => "Verify",
