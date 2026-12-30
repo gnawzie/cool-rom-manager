@@ -26,8 +26,26 @@
 
 #![forbid(unsafe_code)]
 
-use std::fs::File;
-use std::io::{self, Read, Write};
+use std::fs::{File, OpenOptions};
+use std::io::{self, BufReader, Read, Write};
+use std::path::PathBuf;
+
+/// Open a 7z archive with a buffered source. sevenz-rust's decoder
+/// reads the input stream in tiny chunks; on a bare `File` that is
+/// one syscall per byte (1.3 billion syscalls for a 1.7 GB folder).
+fn open_sevenz(archive: &Path) -> Result<SevenZReader<BufReader<File>>> {
+    let file = File::open(archive).map_err(|e| Error::io(archive.display().to_string(), e))?;
+    let len = file
+        .metadata()
+        .map_err(|e| Error::io(archive.display().to_string(), e))?
+        .len();
+    SevenZReader::new(
+        BufReader::with_capacity(1 << 18, file),
+        len,
+        Password::empty(),
+    )
+    .map_err(|e| sevenz_err(archive, e))
+}
 use std::path::Path;
 
 use crm_core::plan::{ArchiveKind, ArchiveMember};
@@ -106,6 +124,88 @@ pub fn hash_member(member: &ArchiveMember) -> Result<crm_hash::Hashes> {
         ArchiveKind::SevenZip => with_sevenz_entry(member, |reader| {
             crm_hash::Hashes::digest(reader).map_err(|e| Error::io(member.display(), e))
         }),
+    }
+}
+
+/// Hash every safe member of a 7z archive in one sequential pass,
+/// in header order, returning `(name, hashes)` pairs.
+///
+/// Members in one solid folder decode only in order, so hashing each
+/// member with [`hash_member`] re-decompresses all its predecessors:
+/// O(n²) decompression for an n-member folder (a 233-member GoodTools
+/// merged set cost ~27 GB of redundant decompression). Consuming each
+/// entry exactly once keeps it linear.
+///
+/// Directory entries and unsafe names are skipped (the SR-7 gate);
+/// skipped entries are still drained so the shared stream stays
+/// aligned.
+pub fn hash_sevenz_members(archive: &Path) -> Result<Vec<(String, crm_hash::Hashes)>> {
+    let mut reader = open_sevenz(archive)?;
+    let mut out = Vec::new();
+    let mut first_err: Option<Error> = None;
+    reader
+        .for_each_entries(|entry, decompressed| {
+            if first_err.is_some() {
+                let _ = io::copy(decompressed, &mut io::sink());
+                return Ok(true);
+            }
+            if entry.is_directory() || !is_safe_sevenz_name(entry.name()) {
+                let _ = io::copy(decompressed, &mut io::sink());
+                return Ok(true);
+            }
+            let name = entry.name().to_string();
+            match crm_hash::Hashes::digest(decompressed) {
+                Ok(hashes) => out.push((name, hashes)),
+                Err(e) => first_err = Some(Error::io(format!("{}!{name}", archive.display()), e)),
+            }
+            Ok(true)
+        })
+        .map_err(|e| sevenz_err(archive, e))?;
+    match first_err {
+        Some(e) => Err(e),
+        None => Ok(out),
+    }
+}
+
+/// Extract `wanted` members of a 7z archive in one sequential pass,
+/// writing each to its destination path with `create_new` + `fsync`
+/// (same staging contract as [`copy_member`]). One pass keeps solid
+/// folders linear instead of O(n²) per member.
+pub fn extract_sevenz_members(archive: &Path, wanted: &[(String, PathBuf)]) -> Result<()> {
+    let mut reader = open_sevenz(archive)?;
+    let mut first_err: Option<Error> = None;
+    reader
+        .for_each_entries(|entry, decompressed| {
+            let name = entry.name().to_string();
+            let Some((_, dest)) = wanted.iter().find(|(n, _)| *n == name) else {
+                let _ = io::copy(decompressed, &mut io::sink());
+                return Ok(true);
+            };
+            if first_err.is_some() {
+                let _ = io::copy(decompressed, &mut io::sink());
+                return Ok(true);
+            }
+            let result = (|| -> Result<()> {
+                let mut out = OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(dest)
+                    .map_err(|e| Error::io(dest.display().to_string(), e))?;
+                io::copy(decompressed, &mut out)
+                    .map_err(|e| Error::io(dest.display().to_string(), e))?;
+                out.sync_all()
+                    .map_err(|e| Error::io(dest.display().to_string(), e))?;
+                Ok(())
+            })();
+            if let Err(e) = result {
+                first_err = Some(e);
+            }
+            Ok(true)
+        })
+        .map_err(|e| sevenz_err(archive, e))?;
+    match first_err {
+        Some(e) => Err(e),
+        None => Ok(()),
     }
 }
 
@@ -275,8 +375,7 @@ fn with_sevenz_entry<R>(
             ),
         ));
     }
-    let mut reader = SevenZReader::open(&member.archive, Password::empty())
-        .map_err(|e| sevenz_err(&member.archive, e))?;
+    let mut reader = open_sevenz(&member.archive)?;
     let mut f = Some(f);
     let mut outcome: Option<Result<R>> = None;
     reader

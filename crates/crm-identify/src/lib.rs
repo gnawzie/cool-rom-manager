@@ -161,6 +161,39 @@ pub fn identify_many(path: &Path) -> Vec<(PathBuf, Result<Identified>)> {
                 Ok(m) => m,
                 Err(e) => return vec![(path.to_path_buf(), Err(e))],
             };
+            if kind == ArchiveKind::SevenZip {
+                // One sequential pass over the folder: per-member
+                // hashing would re-decompress predecessors O(n²) times.
+                return match crm_archive::hash_sevenz_members(path) {
+                    Ok(hashed) => {
+                        let sizes: std::collections::HashMap<&str, u64> =
+                            members.iter().map(|m| (m.name.as_str(), m.size)).collect();
+                        hashed
+                            .into_iter()
+                            .map(|(name, hashes)| {
+                                let member = ArchiveMember {
+                                    archive: path.to_path_buf(),
+                                    name,
+                                    kind,
+                                };
+                                let display = PathBuf::from(member.display());
+                                let size = sizes.get(member.name.as_str()).copied().unwrap_or(0);
+                                (
+                                    display.clone(),
+                                    Ok(Identified {
+                                        path: display,
+                                        member: Some(member),
+                                        size,
+                                        hashes,
+                                        format: Format::Other,
+                                    }),
+                                )
+                            })
+                            .collect()
+                    }
+                    Err(e) => vec![(path.to_path_buf(), Err(e))],
+                };
+            }
             members
                 .into_iter()
                 .map(|info| {

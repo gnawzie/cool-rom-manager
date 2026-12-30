@@ -1,0 +1,66 @@
+# cool-rom-manager collection: one library, several systems.
+#
+# DAT selection is per system, not per command line: `crm import <path>
+# --system <id>` (and `crm scan`) resolve the primary DAT from
+# `primary` and the fallback from `legacy` below, looking for
+# `<group>-<system>.dat` in dats/ next to this file. No-Intro is always
+# primary; GoodTools (OpenGood) is always the secondary tier.
+
+[general]
+library = "library"
+
+# --- Sources: one per extracted GoodTools merged set. The `strict_dat`
+# pin makes mismatches against this system's DAT become `Misplaced`
+# verdicts instead of silently matching another system. ---
+
+[[source]]
+path = "../test_source/Nintendo Super Famicom, SNES, SC, Satellaview (GoodSNES v2.04)/SNESMerge"
+systems = ["snes"]
+strict_dat = "snes"
+
+[[source]]
+path = "../test_source/Atari 2600 (Good2600 v3.14)/2600Merge"
+systems = ["a2600"]
+strict_dat = "a2600"
+
+[[source]]
+path = "../test_source/Nintendo 64, 64DD (GoodN64 v3.21)/N64Merge"
+systems = ["n64"]
+strict_dat = "n64"
+
+[[source]]
+path = "../test_source/Sega Mega Drive, Genesis, 32X (GoodGen v3.21)/GenMerge"
+systems = ["genesis"]
+strict_dat = "genesis"
+
+[[source]]
+path = "../test_source"
+systems = ["wii"]
+strict_dat = "wii"
+
+# --- Systems ---
+
+[systems.snes]
+primary = { group = "nointro" }
+legacy = { group = "goodtools", enabled = true }
+merge = true
+
+[systems.a2600]
+primary = { group = "nointro" }
+legacy = { group = "goodtools", enabled = true }
+merge = true
+
+[systems.n64]
+primary = { group = "nointro" }
+legacy = { group = "goodtools", enabled = true }
+merge = true
+
+[systems.genesis]
+primary = { group = "nointro" }
+legacy = { group = "goodtools", enabled = true }
+merge = true
+
+# Wii: Redump primary, no legacy tier. Lossy .wbfs inputs are refused
+# by `crm convert` — decompress to .iso first (dolphin-tool convert).
+[systems.wii]
+primary = { group = "redump" }

@@ -29,3 +29,6 @@ credentials.toml
 *.swp
 .idea/
 .vscode/
+# Local collection (library + fetched DATs are large and reproducible)
+/collection/library/
+/collection/dats/

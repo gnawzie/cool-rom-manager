@@ -108,6 +108,46 @@ pub fn apply(
     }
     journal.sync()?;
 
+    // 7z members: extract every wanted member of an archive in one
+    // sequential pass (solid folders decode in order; per-member
+    // extraction re-decompresses predecessors O(n²) times). The step
+    // loop then verifies and links the staged temps as usual.
+    let mut pre_staged = std::collections::HashSet::new();
+    {
+        let mut groups: Vec<(PathBuf, Vec<(String, PathBuf)>)> = Vec::new();
+        for step in &plan.steps {
+            if let Step::Write {
+                destination,
+                member: Some(member),
+                ..
+            } = step
+            {
+                if member.kind == crm_core::plan::ArchiveKind::SevenZip {
+                    let temp = temp_path(destination, run);
+                    match groups.last_mut() {
+                        Some((archive, wanted)) if *archive == member.archive => {
+                            wanted.push((member.name.clone(), temp.clone()))
+                        }
+                        _ => groups.push((
+                            member.archive.clone(),
+                            vec![(member.name.clone(), temp.clone())],
+                        )),
+                    }
+                    pre_staged.insert(temp);
+                }
+            }
+        }
+        for (archive, wanted) in groups {
+            for (_, temp) in &wanted {
+                if let Some(parent) = temp.parent() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| Error::io(parent.display().to_string(), e))?;
+                }
+            }
+            crm_archive::extract_sevenz_members(&archive, &wanted)?;
+        }
+    }
+
     let mut ctx = Ctx {
         library,
         system_dir,
@@ -115,6 +155,7 @@ pub fn apply(
         source_root,
         journal: &mut journal,
         report: &mut report,
+        pre_staged,
     };
     for step in &plan.steps {
         match step {
@@ -155,6 +196,8 @@ struct Ctx<'a> {
     source_root: Option<&'a Path>,
     journal: &'a mut Journal,
     report: &'a mut Report,
+    /// Temp paths already staged by the one-pass 7z extraction.
+    pre_staged: std::collections::HashSet<PathBuf>,
 }
 
 impl Ctx<'_> {
@@ -211,7 +254,9 @@ impl Ctx<'_> {
 
         let temp = temp_path(destination, &run);
 
-        stage_source(source, member, &temp)?;
+        if !self.pre_staged.contains(&temp) {
+            stage_source(source, member, &temp)?;
+        }
         let _ = self.journal.record(Event::TempWritten {
             destination: destination.to_path_buf(),
             temp: temp.clone(),
